@@ -53,8 +53,12 @@ client.auth.revoke_tokens()
 ```python
 from seventhings.models import SSOAppTarget, SSOProviderName
 
-tok = client.auth.login_sso(SSOProviderName.AZURE, auth_code, "client-id", SSOAppTarget.WEB)
+tok = client.auth.login_sso(SSOProviderName.AZURE, auth_code, "client-id", SSOAppTarget.MOBILE)
 ```
+
+The server requires `app_target`; omitting it sends `mobile`, the target for
+codes obtained by external clients. See the
+[SSO guide](https://api.seventhings.com/guides/sso/) for how to get a code.
 
 ### Async
 

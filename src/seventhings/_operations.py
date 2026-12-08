@@ -172,15 +172,17 @@ def login_sso(
     client_id: str,
     app_target: SSOAppTarget | str | None,
 ) -> Operation[TokenResponse]:
-    body: dict[str, Any] = {
-        "grant_type": "sso_auth_code",
-        "provider_name": str(provider),
-        "auth_code": auth_code,
-        "client_id": client_id,
-    }
-    if app_target is not None:
-        body["app_target"] = str(app_target)
-    return _token(body)
+    # The server requires app_target. Default to mobile: external clients get
+    # their code via the mobile target, since the web app redeems web codes itself.
+    return _token(
+        {
+            "grant_type": "sso_auth_code",
+            "provider_name": str(provider),
+            "auth_code": auth_code,
+            "client_id": client_id,
+            "app_target": str(app_target if app_target is not None else SSOAppTarget.MOBILE),
+        }
+    )
 
 
 def revoke_tokens() -> Operation[None]:

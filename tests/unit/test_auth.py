@@ -70,10 +70,10 @@ def test_login_sso(h: Harness) -> None:
     }
 
 
-def test_login_sso_omits_app_target(h: Harness) -> None:
+def test_login_sso_defaults_app_target_to_mobile(h: Harness) -> None:
     h.respond(json_body=TOKEN_BODY)
     h.call(lambda c: c.auth.login_sso(SSOProviderName.GOOGLE, "code", "cid"))
-    assert "app_target" not in h.body()
+    assert h.body()["app_target"] == "mobile"
 
 
 def test_login_failure_keeps_old_token(h: Harness) -> None:
