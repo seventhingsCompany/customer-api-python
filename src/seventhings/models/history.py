@@ -30,6 +30,26 @@ class HistoryResponse(Generic[T]):
         )
 
 
+@dataclass(frozen=True, slots=True)
+class PagedHistoryResponse(Generic[T]):
+    """A page of changes, newest first. Carries ``has_more`` instead of a total."""
+
+    items: list[T]
+    page: int
+    per_page: int
+    has_more: bool
+
+    @classmethod
+    def from_dict(cls, data: Any, decode_item: Callable[[Any], T]) -> PagedHistoryResponse[T]:
+        m = d.obj(data, "paged history response")
+        return cls(
+            items=[decode_item(i) for i in d.arr(m.get("items"), "history items")],
+            page=d.integer(m.get("page")),
+            per_page=d.integer(m.get("per_page")),
+            has_more=d.boolean(m.get("has_more")),
+        )
+
+
 def _common(m: dict[str, Any]) -> dict[str, str]:
     return {
         "user_uuid": d.string(m.get("user_uuid")),

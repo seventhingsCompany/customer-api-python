@@ -65,3 +65,21 @@ class FileAttachment:
 
     def to_dict(self) -> dict[str, Any]:
         return {"field-key": self.field_key, "file-uuid": self.file_uuid}
+
+
+@dataclass(frozen=True, slots=True)
+class FileListResponse:
+    items: list[File]
+    page: int
+    per_page: int
+    total: int
+
+    @classmethod
+    def from_dict(cls, data: Any) -> FileListResponse:
+        m = d.obj(data, "file list")
+        return cls(
+            items=[File.from_dict(i) for i in d.arr(m.get("items"), "file items")],
+            page=d.integer(m.get("page")),
+            per_page=d.integer(m.get("per_page")),
+            total=d.integer(m.get("total")),
+        )

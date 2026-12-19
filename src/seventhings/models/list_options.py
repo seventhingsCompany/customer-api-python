@@ -92,6 +92,35 @@ def nin(field: str, *values: str) -> FilterEntry:
     return FilterEntry(field, FilterOperator.NIN, values)
 
 
+def _encode_filters(filters: list[FilterEntry]) -> list[str]:
+    parts: list[str] = []
+    for f in filters:
+        op = FilterOperator(f.operator).value
+        if f.operator in _MULTI_VALUE_OPS:
+            parts.extend(f"filter[{f.field}][{op}][]={_q(v)}" for v in f.values)
+        else:
+            value = f.values[0] if f.values else ""
+            parts.append(f"filter[{f.field}][{op}]={_q(value)}")
+    return parts
+
+
+@dataclass(slots=True)
+class PageOptions:
+    """Plain ``page``/``per_page`` paging (categories, object comments).
+
+    Unset values use the API defaults (page 1, 50 per page).
+    """
+
+    page: int | None = None
+    per_page: int | None = None
+
+    def encode(self) -> str:
+        return _encode_pairs(
+            ("page", self.page or None),
+            ("per_page", self.per_page or None),
+        )
+
+
 @dataclass(slots=True)
 class ListOptions:
     """Paging, sorting and filtering for objects, rooms, locations, rentals and hub lists.
@@ -123,20 +152,25 @@ class ListOptions:
         return self
 
     def encode(self) -> str:
+        """Query string; sort keys are emitted in alphabetical order."""
+        return self._encode(lowercase_sort=False)
+
+    def encode_lowercase_sort(self) -> str:
+        """Like ``encode`` but with ``asc``/``desc`` sent in lowercase (the task list needs it)."""
+        return self._encode(lowercase_sort=True)
+
+    def _encode(self, *, lowercase_sort: bool) -> str:
         parts: list[str] = []
         if self.page:
             parts.append(f"page={self.page}")
         if self.per_page:
             parts.append(f"per_page={self.per_page}")
-        for name, direction in self.sort.items():
-            parts.append(f"sort[{name}]={_q(SortDirection(direction).value)}")
-        for f in self.filters:
-            op = FilterOperator(f.operator).value
-            if f.operator in _MULTI_VALUE_OPS:
-                parts.extend(f"filter[{f.field}][{op}][]={_q(v)}" for v in f.values)
-            else:
-                value = f.values[0] if f.values else ""
-                parts.append(f"filter[{f.field}][{op}]={_q(value)}")
+        for name in sorted(self.sort):
+            direction = SortDirection(self.sort[name]).value
+            if lowercase_sort:
+                direction = direction.lower()
+            parts.append(f"sort[{name}]={_q(direction)}")
+        parts.extend(_encode_filters(self.filters))
         return "&".join(parts)
 
 
@@ -146,14 +180,21 @@ class UserListOptions:
     per_page: int | None = None
     sort_by: UserSortBy | None = None
     order: UserSortOrder | None = None
+    filters: list[FilterEntry] = field(default_factory=list)
+    """Filters on firstname, lastname, display_name and email; ``users.list_paged`` only."""
+
+    def where(self, *filters: FilterEntry) -> UserListOptions:
+        self.filters.extend(filters)
+        return self
 
     def encode(self) -> str:
-        return _encode_pairs(
+        base = _encode_pairs(
             ("page", self.page),
             ("per_page", self.per_page),
             ("sort_by", self.sort_by),
             ("order", self.order),
         )
+        return "&".join(p for p in [base, *_encode_filters(self.filters)] if p)
 
 
 @dataclass(slots=True)
@@ -164,14 +205,24 @@ class PersonListOptions:
     per_page: int | None = None
     sort_by: str | None = None
     order: UserSortOrder | None = None
+    filters: list[FilterEntry] = field(default_factory=list)
+    """Deep-object filters, e.g. ``like("email", "@example.com")``."""
+    quick_search: str | None = None
+    """Searches name and e-mail fields; when set the server ignores ``filters``."""
+
+    def where(self, *filters: FilterEntry) -> PersonListOptions:
+        self.filters.extend(filters)
+        return self
 
     def encode(self) -> str:
-        return _encode_pairs(
+        base = _encode_pairs(
             ("page", self.page),
             ("per_page", self.per_page),
             ("sort_by", self.sort_by),
             ("order", self.order),
         )
+        quick = _encode_pairs(("quick_search", self.quick_search))
+        return "&".join(p for p in [base, *_encode_filters(self.filters), quick] if p)
 
 
 @dataclass(slots=True)

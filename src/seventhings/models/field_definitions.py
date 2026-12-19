@@ -119,6 +119,8 @@ class FieldDefinition:
     comment: str | None
     default_value: Any
     possible_values: list[Any]
+    is_meta_field: bool = False
+    """System-managed rather than customer-defined (read-only)."""
 
     @classmethod
     def from_dict(cls, data: Any) -> FieldDefinition:
@@ -135,7 +137,15 @@ class FieldDefinition:
             comment=d.opt_string(m.get("comment")),
             default_value=m.get("default_value"),
             possible_values=d.arr(m.get("possible_values"), "possible values"),
+            is_meta_field=d.boolean(m.get("is_meta_field")),
         )
+
+    def default_value_strings(self) -> list[str] | None:
+        """The default value when it is a list of strings (MULTI_SELECT), else None."""
+        value = self.default_value
+        if isinstance(value, (list, tuple)) and all(isinstance(v, str) for v in value):
+            return list(value)
+        return None
 
     def has_attribute(self, attr_type: str) -> bool:
         return any(a.type == attr_type for a in self.attributes)

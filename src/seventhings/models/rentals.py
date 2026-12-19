@@ -31,6 +31,8 @@ class RentalCaseReference:
     uuid: str
     name: str
     id: int
+    may_open: bool = False
+    """Whether the authenticated user may open the entity (read-only)."""
 
     @classmethod
     def from_dict(cls, data: Any) -> RentalCaseReference:
@@ -40,6 +42,7 @@ class RentalCaseReference:
             uuid=d.string(m.get("uuid")),
             name=d.string(m.get("name")),
             id=d.integer(m.get("id")),
+            may_open=d.boolean(m.get("may_open")),
         )
 
 
@@ -72,6 +75,10 @@ class RentalCase:
     attachments: list[AttachmentFile]
     created_at: str
     updated_at: str
+    tags: list[str] = field(default_factory=list)
+    """Free-form labels; never None after decoding."""
+    notify: bool = False
+    """Whether notifications are sent for this rental case."""
 
     @classmethod
     def from_dict(cls, data: Any) -> RentalCase:
@@ -100,6 +107,8 @@ class RentalCase:
             ],
             created_at=d.string(m.get("created_at")),
             updated_at=d.string(m.get("updated_at")),
+            tags=d.str_list(m.get("tags")),
+            notify=d.boolean(m.get("notify")),
         )
 
 
@@ -115,6 +124,9 @@ class CreateRentalCase:
     ``due_at`` (RFC 3339 timestamps; the return time is exclusive) and the
     reminders are sent only when set. Leave them None to let the API infer the
     kind on create, or keep the stored kind on update.
+
+    ``tags`` (1..64 characters each; sent only when non-empty) and ``notify`` (sent
+    only when set) need an API v0.21728 server.
     """
 
     title: str
@@ -130,6 +142,8 @@ class CreateRentalCase:
     is_full_day: bool | None = None
     issue_at: str | None = None
     due_at: str | None = None
+    tags: list[str] | None = None
+    notify: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         body: dict[str, Any] = {"title": self.title}
@@ -153,6 +167,10 @@ class CreateRentalCase:
             body["issue_date_reminder"] = self.issue_date_reminder.to_dict()
         if self.due_date_reminder is not None:
             body["due_date_reminder"] = self.due_date_reminder.to_dict()
+        if self.tags:
+            body["tags"] = list(self.tags)
+        if self.notify is not None:
+            body["notify"] = self.notify
         return body
 
 
@@ -162,4 +180,24 @@ class UpdateRentalCase(CreateRentalCase):
 
     Updates are PUT, not partial patches: send the complete desired state, as
     omitted values may be cleared. Omit the kind and times to keep the stored kind.
+
+    ``tags=None`` is omitted (the API keeps the stored tags); ``tags=[]`` is sent and
+    removes them all. Go sends ``null`` for nil, which the API treats the same, but
+    older servers reject the unknown property, so Python omits it. ``notify`` is sent
+    only when set.
     """
+
+    def to_dict(self) -> dict[str, Any]:
+        body = CreateRentalCase.to_dict(self)
+        if self.tags is not None:
+            body["tags"] = list(self.tags)
+        return body
+
+
+@dataclass(frozen=True, slots=True)
+class RentalCaseCreateResult:
+    """Outcome of ``rentals.create_with_result``."""
+
+    uuid: str
+    skipped_object_uuids: list[str] = field(default_factory=list)
+    """Referenced objects that were not reservable and so not added; never None."""

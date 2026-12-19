@@ -33,6 +33,8 @@ class TaskReference:
     name: str
     id: int
     status: TaskReferenceStatus | str
+    may_open: bool = False
+    """Whether the authenticated user may open the entity (read-only)."""
 
     @classmethod
     def from_dict(cls, data: Any) -> TaskReference:
@@ -43,6 +45,7 @@ class TaskReference:
             name=d.string(m.get("name")),
             id=d.integer(m.get("id")),
             status=d.enum(TaskReferenceStatus, m.get("status")),
+            may_open=d.boolean(m.get("may_open")),
         )
 
 
@@ -70,6 +73,8 @@ class Task:
     attachments: list[AttachmentFile]
     created_at: str
     updated_at: str
+    tags: list[str] = field(default_factory=list)
+    """Free-form labels; never None after decoding."""
 
     @classmethod
     def from_dict(cls, data: Any) -> Task:
@@ -90,12 +95,15 @@ class Task:
             ],
             created_at=d.string(m.get("created_at")),
             updated_at=d.string(m.get("updated_at")),
+            tags=d.str_list(m.get("tags")),
         )
 
 
 @dataclass(frozen=True, slots=True)
 class CreateTask:
     """Request body for creating a task.
+
+    ``tags`` (1..64 characters each) are sent only when non-empty.
 
     ``deadline`` and ``recurring_schedule`` are always sent (as null when unset);
     ``reminders``, ``comment``, ``attachments`` (file UUIDs) and ``notify`` only
@@ -112,6 +120,7 @@ class CreateTask:
     comment: str | None = None
     attachments: list[str] | None = None
     notify: bool | None = None
+    tags: list[str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         body: dict[str, Any] = {
@@ -131,9 +140,51 @@ class CreateTask:
             body["attachments"] = list(self.attachments)
         if self.notify is not None:
             body["notify"] = self.notify
+        if self.tags:
+            body["tags"] = list(self.tags)
         return body
 
 
 @dataclass(frozen=True, slots=True)
 class UpdateTask(CreateTask):
-    """Request body for replacing a task (same shape as CreateTask)."""
+    """Request body for replacing a task (same shape as CreateTask).
+
+    ``tags=None`` is omitted (the API keeps the stored tags); ``tags=[]`` is sent and
+    clears them. Go sends ``null`` for nil, which the API treats the same, but older
+    servers reject the unknown property, so Python omits it.
+    """
+
+    def to_dict(self) -> dict[str, Any]:
+        body = CreateTask.to_dict(self)
+        if self.tags is not None:
+            body["tags"] = list(self.tags)
+        return body
+
+
+def _sort_map(value: Any) -> dict[str, str]:
+    """Decode a sort map; PHP encodes an empty map as ``[]``."""
+    if isinstance(value, dict):
+        return {str(k): str(v) for k, v in value.items()}
+    return {}
+
+
+@dataclass(frozen=True, slots=True)
+class TaskListResponse:
+    """A page of tasks. ``sort`` maps sorted fields to directions (``[]`` decodes to ``{}``)."""
+
+    items: list[Task]
+    page: int
+    per_page: int
+    total: int
+    sort: dict[str, str]
+
+    @classmethod
+    def from_dict(cls, data: Any) -> TaskListResponse:
+        m = d.obj(data, "task list")
+        return cls(
+            items=[Task.from_dict(i) for i in d.arr(m.get("items"), "task items")],
+            page=d.integer(m.get("page")),
+            per_page=d.integer(m.get("per_page")),
+            total=d.integer(m.get("total")),
+            sort=_sort_map(m.get("sort")),
+        )

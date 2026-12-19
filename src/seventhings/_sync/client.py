@@ -26,7 +26,9 @@ from .._transport import base_url as api_base_url
 from ..errors import NetworkError
 from ..models.auth import PingResponse, TokenResponse
 from ..models.catalog_items import CatalogItem, CatalogItemListResponse
+from ..models.categories import CategoryListResponse
 from ..models.circularity_hub import AddObjectEntry, CircularityHubOrder, FilterObject
+from ..models.comments import ObjectCommentInput, ObjectCommentListResponse
 from ..models.enums import AssetTrackingTemplate, SSOAppTarget, SSOProviderName, TaskStatus
 from ..models.field_definitions import (
     SYSTEM_MANAGED_FIELD_KEYS,
@@ -35,11 +37,12 @@ from ..models.field_definitions import (
     UpdateFieldDefinition,
 )
 from ..models.fields import Fields
-from ..models.files import File, FileAttachment
+from ..models.files import File, FileAttachment, FileListResponse
 from ..models.history import (
     HistoryResponse,
     LocationHistoryEntry,
     ObjectHistoryEntry,
+    PagedHistoryResponse,
     PersonHistoryEntry,
     RentalCaseHistoryEntry,
     RoomHistoryEntry,
@@ -48,14 +51,15 @@ from ..models.history import (
 from ..models.list_options import (
     HistoryListOptions,
     ListOptions,
+    PageOptions,
     PersonListOptions,
     TaskListOptions,
     UserListOptions,
 )
 from ..models.persons import Person, PersonListResponse
-from ..models.rentals import CreateRentalCase, RentalCase, UpdateRentalCase
+from ..models.rentals import CreateRentalCase, RentalCase, RentalCaseCreateResult, UpdateRentalCase
 from ..models.reports import CreateReport, ReportTemplate
-from ..models.tasks import CreateTask, Task, UpdateTask
+from ..models.tasks import CreateTask, Task, TaskListResponse, UpdateTask
 from ..models.users import User, UserListResponse
 
 T = TypeVar("T")
@@ -107,6 +111,7 @@ class Client:
 
         self.auth = AuthService(self)
         self.objects = ObjectsService(self)
+        self.categories = CategoriesService(self)
         self.rooms = RoomsService(self)
         self.locations = LocationsService(self)
         self.users = UsersService(self)
@@ -284,7 +289,48 @@ class ObjectsService(_Service):
     def history(
         self, uuid: str, opts: HistoryListOptions | None = None
     ) -> HistoryResponse[ObjectHistoryEntry]:
+        """One page of object changes, newest first.
+
+        Deprecated: the API deprecated ``GET /object/{uuid}/history``. Use
+        :meth:`paged_history`, which avoids the expensive total count.
+        """
         return self._send(ops.object_history(uuid, opts))
+
+    def paged_history(
+        self, uuid: str, opts: HistoryListOptions | None = None
+    ) -> PagedHistoryResponse[ObjectHistoryEntry]:
+        """One page of object changes, newest first, with ``has_more`` instead of a total.
+
+        The API allows at most 200 entries per page.
+        """
+        return self._send(ops.object_paged_history(uuid, opts))
+
+    def list_comments(
+        self, object_uuid: str, opts: PageOptions | None = None
+    ) -> ObjectCommentListResponse:
+        """One page of the comments on an object."""
+        return self._send(ops.object_comments_list(object_uuid, opts))
+
+    def create_comment(self, object_uuid: str, comment: ObjectCommentInput) -> str:
+        """Write a comment (non-empty text) and return its UUID (``Location-UUID`` header)."""
+        return self._send(ops.object_comment_create(object_uuid, comment))
+
+    def delete_comment(self, object_uuid: str, comment_uuid: str) -> None:
+        self._send(ops.object_comment_delete(object_uuid, comment_uuid))
+
+    def resolve_comment(self, object_uuid: str, comment_uuid: str) -> None:
+        """Mark a comment as resolved (``PUT .../resolution``)."""
+        self._send(ops.object_comment_resolve(object_uuid, comment_uuid))
+
+    def reopen_comment(self, object_uuid: str, comment_uuid: str) -> None:
+        """Reopen a resolved comment (``DELETE .../resolution``)."""
+        self._send(ops.object_comment_reopen(object_uuid, comment_uuid))
+
+
+class CategoriesService(_Service):
+    def list(self, opts: PageOptions | None = None) -> CategoryListResponse:
+        """One page of the categories an object can have."""
+        return self._send(ops.categories_list(opts))
 
 
 class _SpaceService(_Service):
@@ -345,7 +391,21 @@ class LocationsService(_SpaceService):
 
 class UsersService(_Service):
     def list(self, opts: UserListOptions | None = None) -> UserListResponse:
+        """One page of users.
+
+        Deprecated: the API deprecated ``GET /users``. Use :meth:`list_paged`, which
+        adds filtering and more sort fields; filters on ``opts`` are not sent
+        usefully to this endpoint.
+        """
         return self._send(ops.users_list(opts))
+
+    def list_paged(self, opts: UserListOptions | None = None) -> UserListResponse:
+        """One page of users. Filters: firstname, lastname, display_name, email.
+
+        ``sort_by`` may be id, email, firstname or lastname; any other filter field
+        is refused with 400.
+        """
+        return self._send(ops.users_list_paged(opts))
 
     def all(self, opts: UserListOptions | None = None) -> Iterator[User]:
         """Iterate every user across all pages (``opts.page`` is ignored)."""
@@ -407,8 +467,18 @@ class PersonsService(_Service):
 
 class FilesService(_Service):
     def list(self) -> builtins.list[File]:
-        """The most recent files (the API returns at most 20; no paging)."""
+        """The first page of files (server default page size, 50), unfiltered.
+
+        Use :meth:`list_paged` for paging and filtering.
+        """
         return self._send(ops.files_list())
+
+    def list_paged(self, opts: ListOptions | None = None) -> FileListResponse:
+        """One page of files. Filters: uuid, name, type, size, created_at.
+
+        Sort is not supported by the endpoint and is never sent.
+        """
+        return self._send(ops.files_list_paged(opts))
 
     def get(self, uuid: str) -> File:
         return self._send(ops.file_get(uuid))
@@ -433,7 +503,22 @@ class FilesService(_Service):
 
 class TasksService(_Service):
     def list(self, opts: TaskListOptions | None = None) -> builtins.list[Task]:
+        """Tasks matching ``opts``.
+
+        Deprecated: the API deprecated ``GET /task-management/tasks``. Use
+        :meth:`list_paged`, which adds paging, filtering, sorting and tags.
+        """
         return self._send(ops.tasks_list(opts))
+
+    def list_paged(self, opts: ListOptions | None = None) -> TaskListResponse:
+        """One page of tasks with paging, sorting and filtering.
+
+        Filter fields: uuid, status, deadline, author, assignees, reference_type,
+        title, slug, comment, created_at and tags (others are refused with 400).
+        ``in_("tags", "x")`` keeps tasks carrying all given tags (case-insensitive).
+        Sort directions are sent lowercase, whichever case ``opts`` uses.
+        """
+        return self._send(ops.task_list_paged(opts))
 
     def get(self, uuid: str) -> Task:
         return self._send(ops.task_get(uuid))
@@ -481,6 +566,16 @@ class RentalsService(_Service):
         ``rental.renter`` is None.
         """
         return self._send(ops.rental_create(rental))
+
+    def create_with_result(self, rental: CreateRentalCase) -> RentalCaseCreateResult:
+        """Create a rental case and also report the objects the API skipped.
+
+        Like :meth:`create`, but the result carries ``skipped_object_uuids`` (referenced
+        objects that were not reservable; never None, empty when the 201 body is empty
+        or unreadable). Raises RentalCaseRenterRequiredError, without sending a
+        request, if ``rental.renter`` is None.
+        """
+        return self._send(ops.rental_create_with_result(rental))
 
     def update(self, uuid: str, rental: UpdateRentalCase) -> None:
         """Replace a rental case (PUT) with the complete state, not a partial patch.

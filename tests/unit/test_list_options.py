@@ -45,7 +45,7 @@ def test_page_and_per_page() -> None:
 
 def test_sort_uses_literal_brackets() -> None:
     opts = ListOptions().sort_by("name", SortDirection.ASC).sort_by("id", SortDirection.DESC)
-    assert opts.encode() == "sort[name]=ASC&sort[id]=DESC"
+    assert opts.encode() == "sort[id]=DESC&sort[name]=ASC"
 
 
 def test_single_value_filters() -> None:
