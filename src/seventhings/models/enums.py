@@ -68,6 +68,7 @@ class FieldTypeName(_StrEnum):
     ATTACHMENT = "ATTACHMENT"
     BARCODE = "BARCODE"
     BOOLEAN = "BOOLEAN"
+    CATEGORY = "CATEGORY"
     COORDINATES = "COORDINATES"
     DATE = "DATE"
     DATETIME = "DATETIME"
@@ -82,6 +83,7 @@ class FieldTypeName(_StrEnum):
     LINKED_USER = "LINKED_USER"
     LONG_TEXT = "LONG_TEXT"
     MONEY = "MONEY"
+    MULTI_SELECT = "MULTI_SELECT"
     NUMBER = "NUMBER"
     REMINDER = "REMINDER"
     TEXT = "TEXT"
@@ -130,6 +132,10 @@ class TimeIntervalUnit(_StrEnum):
 class UserSortBy(_StrEnum):
     ID = "id"
     EMAIL = "email"
+    FIRSTNAME = "firstname"
+    """``users.list_paged`` only."""
+    LASTNAME = "lastname"
+    """``users.list_paged`` only."""
 
 
 class UserSortOrder(_StrEnum):

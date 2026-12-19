@@ -39,6 +39,7 @@ scripts/run-integration.sh [pytest args]   # live tests; needs .env (see .env.ex
 - Catalog items use a `{items, page, per_page, total, sort}` envelope; `sort` is `[]` (not `{}`) when empty.
 - Tasks, field definitions and report templates come back as bare arrays.
 - Users, persons and history use full page envelopes.
+- API v0.21728: categories, object comments, files (paged) and the task list use `{items, page, per_page, total}` (task list adds `sort`, which is `[]` or `{}`); paged object history uses `{items, page, per_page, has_more}`; `user-list` has the `users` envelope.
 
 **Rooms and locations**
 - Records are flat field maps and are returned as-is (no `{uuid, fields}` unwrapping since Go v1.5.0).
@@ -54,9 +55,12 @@ scripts/run-integration.sh [pytest args]   # live tests; needs .env (see .env.ex
 **Rental cases**
 - `create`/`update` raise `RentalCaseRenterRequiredError` before any request when `renter` is None: the spec marks it optional, but the server returns 500 without it.
 - `is_full_day`, `issue_at` and `due_at` are sent only when set.
+- `create` and `create_with_result` read the UUID from `Location-UUID`, falling back to `Location`. `create_with_result` never returns `skipped_object_uuids=None`; an empty or unreadable 201 body gives `[]`.
 
 **Tasks**
 - `reminders=None` is omitted from the body; `[]` is sent and disables reminders.
+- `tags` are omitted when None or empty on create. On update (tasks and rental cases) `None` is omitted and `[]` is sent to clear. Never send `null` (Go agrees): servers older than v0.21728 reject a `tags` key (400 "additional properties"), and the API treats omitted as "keep".
+- `tasks.list_paged` sends sort keys alphabetically and the directions lowercase; `files.list_paged` strips sort entirely.
 
 **Rate limiting**
 - Every request (auth, uploads and downloads included) goes through the client's limiter: 200/min by default, `rate_limit=0` disables it. The unit-test harness disables it.
@@ -72,3 +76,17 @@ scripts/run-integration.sh [pytest args]   # live tests; needs .env (see .env.ex
 
 **SSO login**
 - Uses `grant_type=sso_auth_code` and `provider_name`. The PHP SDK's `sso`/`provider` is wrong.
+
+**API v0.21728 (names mirror Go)**
+- `categories.list`, `objects.{list,create,delete,resolve,reopen}_comment(s)`, `objects.paged_history`, `tasks.list_paged`, `users.list_paged`, `files.list_paged`, `rentals.create_with_result`. `objects.history`, `tasks.list` and `users.list` are deprecated (docstring only; no runtime warnings).
+- Filters go through `_encode_filters` in `models/list_options.py` (`ListOptions`, `UserListOptions`, `PersonListOptions`). `ListOptions.encode` sorts the sort keys.
+- Comment create/resolve/reopen: `PUT .../resolution` sends no body.
+- `PersonListOptions.quick_search` makes the server ignore `filters`.
+- `SortMap` in Go is a plain `dict[str, str]` here (`[]` decodes to `{}`).
+
+**Live instance (observed 2026-12-19, sdk-conformance-test)**
+- The instance runs v0.21728 since 2026-12-19; all new endpoints, `tags`/`notify`, `may_open`, `is_meta_field` and the CATEGORY field type are verified live (no MULTI_SELECT field exists there yet). `skip_if_not_deployed` in `tests/integration/test_live_v21728.py` stays so the suite still runs against older instances (404, or 400 "additional properties").
+- Task-list sort: the server accepts only lowercase `asc`/`desc` (uppercase answers 400) but echoes `sort` in UPPERCASE (`{"deadline": "DESC"}`); compare case-insensitively. The SDK already sends lowercase.
+- Overlapping rental creation answers 400 "Rental case references are not available", not 201 with `skipped_object_uuids`.
+- Update with `tags` omitted keeps the stored tags; `tags=[]` clears them (tasks, rental cases); `notify=False` on rental update sticks.
+- `GET /files` honours `page`, `per_page` and `filter`; `GET /persons` honours `filter` and `quick_search`. An unknown persons filter field answers 500, not 400.

@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/seventhings-customer-api)](https://pypi.org/project/seventhings-customer-api/) [![CI](https://github.com/seventhingsCompany/customer-api-python/actions/workflows/ci.yml/badge.svg)](https://github.com/seventhingsCompany/customer-api-python/actions/workflows/ci.yml)
 
-Python client for the seventhings Customer API (`/customer-api/v1`). It offers the same features as the [Go](https://github.com/seventhingsCompany/customer-api-go) and [PHP](https://github.com/seventhingsCompany/customer-api-php) SDKs (v1.5.0) and comes with both a synchronous and an asynchronous client.
+Python client for the seventhings Customer API (`/customer-api/v1`). It offers the same features as the [Go](https://github.com/seventhingsCompany/customer-api-go) and [PHP](https://github.com/seventhingsCompany/customer-api-php) SDKs (v1.5.0, plus the API v0.21728 additions) and comes with both a synchronous and an asynchronous client.
 
 Targets API description `v0.20143_c5f8b54b3_20261005`.
 
@@ -151,6 +151,8 @@ if hist.page * hist.per_page < hist.total:
     ...  # fetch the next page
 ```
 
+Object history has a newer variant, `client.objects.paged_history(uuid, HistoryListOptions(...))`. It returns `items`, `page`, `per_page` and `has_more` instead of a total, which spares the API an expensive count. `client.objects.history` is deprecated in favour of it.
+
 Object history entries are plain `dict`s, because their shape depends on `type` (`asset`, `task`, `rental_case` or `object_merge`).
 
 ### PDF reports
@@ -165,14 +167,20 @@ pdf: bytes = client.reports.create(CreateReport(templates[0].uuid, [obj_uuid]))
 ### Files
 
 ```python
+from seventhings.models import ListOptions, like
+
 with open("photo.jpg", "rb") as fh:
     file_uuid = client.files.upload("photo.jpg", fh)  # or pass bytes
 meta = client.files.get(file_uuid)
 data = client.files.get_data(file_uuid)
 thumb = client.files.get_thumbnail(file_uuid)  # 150 x 100
 thumb = client.files.get_thumbnail(file_uuid, width=320, height=240)  # 1-2000 px each
-recent = client.files.list()  # the most recent files (max 20)
+recent = client.files.list()  # first page, unfiltered (server default 50)
+page = client.files.list_paged(ListOptions(page=1, per_page=20).where(like("name", "invoice")))
+print(page.total, [f.name for f in page.items])
 ```
+
+`files.list_paged` filters on `uuid`, `name`, `type`, `size` and `created_at`. The endpoint has no sort, so sort entries on the options are never sent.
 
 A custom thumbnail size keeps the aspect ratio. The API creates and caches each new size, and once a file has a certain number of sizes it answers further new sizes with 422.
 
@@ -202,6 +210,38 @@ tasks = client.tasks.list(TaskListOptions(status=TaskStatus.OPEN))
 client.tasks.update_status(task_uuid, TaskStatus.CLOSED)
 client.tasks.update(task_uuid, UpdateTask(title="Inspect again", assignees=[user_uuid]))  # PUT
 client.tasks.delete(task_uuid)
+```
+
+### Task list, tags and comments (API v0.21728)
+
+`client.tasks.list_paged` replaces the deprecated `client.tasks.list` and adds paging, filtering, sorting and tags. Filter fields are `uuid`, `status`, `deadline`, `author`, `assignees`, `reference_type`, `title`, `slug`, `comment`, `created_at` and `tags`; `in_("tags", "a", "b")` keeps tasks carrying all given tags (case-insensitive). Sort directions are always sent lowercase.
+
+```python
+from seventhings.models import ListOptions, SortDirection, in_
+
+page = client.tasks.list_paged(
+    ListOptions(page=1, per_page=20)
+    .sort_by("deadline", SortDirection.DESC)
+    .where(in_("tags", "Summer festival"))
+)
+print(page.total, page.sort, [(t.title, t.tags) for t in page.items])
+```
+
+`CreateTask`, `CreateRentalCase` and the update types accept `tags` (and rental cases `notify`). Create bodies omit empty tags. On update, `tags=None` is omitted (the API keeps the stored tags) and `tags=[]` clears them. These properties need an API v0.21728 server, and older ones answer 400. Task and rental references now carry `may_open`.
+
+Comments on objects and categories:
+
+```python
+from seventhings.models import ObjectCommentInput, PageOptions
+
+comment_uuid = client.objects.create_comment(obj_uuid, ObjectCommentInput("Needs a new battery"))
+for c in client.objects.list_comments(obj_uuid, PageOptions(page=1, per_page=20)).items:
+    print(c.text, c.author.name, c.resolution)  # resolution is None while open
+client.objects.resolve_comment(obj_uuid, comment_uuid)  # PUT .../resolution
+client.objects.reopen_comment(obj_uuid, comment_uuid)  # DELETE .../resolution
+client.objects.delete_comment(obj_uuid, comment_uuid)
+
+categories = client.categories.list(PageOptions(page=1, per_page=50))
 ```
 
 `reminders=None` (the default) leaves reminders out of the request, `reminders=[]` disables them, and a zero interval (`TimeInterval(TimeIntervalUnit.DAYS, 0)`) reminds on the deadline.
@@ -246,6 +286,13 @@ client.rentals.update(
 )
 ```
 
+`client.rentals.create_with_result(...)` does the same as `create` but also returns `skipped_object_uuids`, the referenced objects the API could not reserve (never None, empty when the response has no body):
+
+```python
+res = client.rentals.create_with_result(rental)
+print(res.uuid, res.skipped_object_uuids)
+```
+
 Timed rentals: set `is_full_day=False` with `issue_at` and `due_at` (RFC 3339 timestamps; the return time is exclusive). Leave all three as None to let the API infer the kind on create, or to keep the stored kind on update. Responses always include `is_full_day`, `issue_at` and `due_at`.
 
 `create` and `update` need a `renter`. The API description marks it optional, but the server currently fails with HTTP 500 when it is missing, so the SDK raises `RentalCaseRenterRequiredError` before sending the request.
@@ -263,10 +310,14 @@ room = client.rooms.patch(room_uuid, {"name": "Office 1a"})
 ### Users and persons
 
 ```python
-from seventhings.models import PersonListOptions, UserListOptions, UserSortBy, UserSortOrder
+from seventhings.models import PersonListOptions, UserListOptions, UserSortBy, UserSortOrder, like
 
 users = client.users.list(UserListOptions(sort_by=UserSortBy.EMAIL, order=UserSortOrder.ASC))
 me = client.users.get_by_id(tok.user_id)
+# Filtering (firstname, lastname, display_name, email) and firstname/lastname sorting; replaces the deprecated users.list
+page = client.users.list_paged(
+    UserListOptions(sort_by=UserSortBy.LASTNAME).where(like("lastname", "Miller"))
+)
 
 person_uuid = client.persons.create({"email": "ada@example.com", "first_name": "Ada"})
 person = client.persons.get(person_uuid)
@@ -275,6 +326,8 @@ client.persons.patch(person_uuid, {"department": "IT"})
 for p in client.persons.all(PersonListOptions(sort_by="last_name")):
     ...
 ```
+
+Persons also accept `filters` (`PersonListOptions().where(eq("email", "ada@example.com"))`) and `quick_search="Ada Lovelace"`, which searches names and e-mail and makes the server ignore the filters. The same applies to `persons.count`.
 
 Person records are flat field maps. `person.uuid` comes from `person_uuid` only, and `person.fields` holds the whole map, including custom fields and attachments.
 
@@ -418,7 +471,7 @@ A date in the past gives a zero delay. A missing, repeated or invalid header giv
 - they use `opts.per_page` as the page size, defaulting to 100;
 - they stop at the first page that is shorter than the page size.
 
-Tasks and files have no paging. History is paged manually.
+`tasks.list` and `files.list` have no paging; use `list_paged`. History is paged manually.
 
 ## Scope and limitations
 

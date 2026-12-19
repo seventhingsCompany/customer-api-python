@@ -31,7 +31,7 @@ The demo uses the synchronous `Client`. The same calls work on `AsyncClient` wit
 
 ## What it does
 
-The demo runs the steps below in order. Every object, task, person, catalog item and rental it creates is deleted again, also when a later step fails. The uploaded demo files stay on the instance, because the API has no endpoint for deleting files. If the API answers HTTP 429, the demo prints the `Retry-After` delay and stops; it never retries on its own.
+The demo runs the steps below in order. Steps that need API v0.21728 log a skip instead of failing on older servers (HTTP 404, or 400 "additional properties"). Every object, task, person, catalog item and rental it creates is deleted again, also when a later step fails. The uploaded demo files stay on the instance, because the API has no endpoint for deleting files. If the API answers HTTP 429, the demo prints the `Retry-After` delay and stops; it never retries on its own.
 
 ### 1. Auth
 
@@ -40,10 +40,13 @@ Logs in with the provided credentials, prints the user ID and the active rate li
 ### 2. Objects: CRUD, barcode lookup and history
 
 - Lists the first page of objects (max 5)
+- Counts the asset field definitions by `is_meta_field`, `CATEGORY` and `MULTI_SELECT` (printing the defaults of multi-select fields)
+- Lists the first categories (`categories.list`, with the total)
 - Checks the new object's payload against the instance's mandatory asset fields (`field_definitions.missing_mandatory_fields`)
 - Creates an object, finds it again by barcode, then patches its name
 - Archives and unarchives the object
-- Reads the object's change history (and a second page, if there is one)
+- Reads the object's paged change history (`objects.paged_history`)
+- Creates a comment, lists comments (`PageOptions`), resolves, reopens and deletes it
 
 ### 3. Reports
 
@@ -64,6 +67,7 @@ These calls show how to use `ListOptions` with `sort_by`, `where` and the pagina
 
 - Uploads a small text file
 - Reads back its metadata (name, type, size)
+- Lists files with `files.list_paged` (page, per_page and a `like` filter on the name)
 - Creates a temporary object, attaches the file, then detaches it
 - Deletes the temporary object
 
@@ -71,8 +75,10 @@ These calls show how to use `ListOptions` with `sort_by`, `where` and the pagina
 
 - Looks up the current user's UUID
 - Creates a temporary object to use as a task reference
-- Creates a task with a deadline, assignee and reference, without reminders and with `notify=False`
+- Lists users with `users.list_paged`, filtered and sorted by last name
+- Creates a task with a deadline, assignee, reference and tags, without reminders and with `notify=False`; prints its tags, `created_at` and the references' `may_open`
 - Updates it with a zero-interval reminder (on the deadline), then with `reminders=[]` (disabled), checking each
+- Shows that updates with `tags=None` keep the tags, lists tasks with `tasks.list_paged` (filter `tags in`, sorted by `deadline` descending) and clears the tags with `tags=[]`
 - Closes the task, reads its history, deletes it and confirms the 404
 - Deletes the reference object
 
@@ -80,6 +86,7 @@ These calls show how to use `ListOptions` with `sort_by`, `where` and the pagina
 
 - Counts all persons and lists the first page (max 5)
 - Looks up the first person by UUID and by numeric ID
+- Lists persons with a `like` filter and with `quick_search`
 - Lists the instance's mandatory person fields
 - Creates a person, patches its department and reads its history
 - Deletes the person and confirms the 404
@@ -90,7 +97,7 @@ Creates a temporary catalog item, reads it, replaces its fields with a PUT, find
 
 ### 9. Timed rental
 
-Creates a temporary object and a timed rental (`is_full_day=False`, `issue_at`/`due_at` with a +02:00 offset), checks the stored times, extends the return time, converts the rental to a full-day rental and then deletes both.
+Creates a temporary object and a timed rental with tags and `notify` (`rentals.create_with_result`, printing `skipped_object_uuids`; `is_full_day=False`, `issue_at`/`due_at` with a +02:00 offset), checks the stored times, extends the return time (also setting `notify=False` and new tags), converts the rental to a full-day rental and then deletes both.
 
 ### 10. Custom thumbnail
 
@@ -115,6 +122,8 @@ Revokes all tokens for the session.
 ── Objects ──────────────────────────────────────────
 [Objects] Listing objects…
 [Objects] Listed 5 object(s) (first page, max 5)
+[Fields ] 65 asset field definition(s): 4 meta (is_meta_field), 1 CATEGORY, 0 MULTI_SELECT
+[Objects] Categories: total=4, first 4: ['Möbel', 'IT', 'Technik', 'Sonstiges']
 [Objects] Payload satisfies all mandatory asset fields
 [Objects] Created object <uuid>
 [Objects] Found by barcode SDK-DEMO-<timestamp> — inventory_name=SDK Demo Object

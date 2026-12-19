@@ -1,7 +1,8 @@
 """End-to-end walkthrough of the SDK against a live seventhings instance.
 
-Creates (and deletes again) a few demo objects, a task, a person, a catalog
-item and a timed rental. Uploaded files stay: the API has no file-delete endpoint.
+Creates (and deletes again) a few demo objects, a comment, a task, a person, a catalog
+item and a timed rental. Steps for API v0.21728 are skipped on older servers.
+Uploaded files stay: the API has no file-delete endpoint.
 
     export SEVENTHINGS_BASE_URL=... SEVENTHINGS_USERNAME=... \\
            SEVENTHINGS_PASSWORD=... SEVENTHINGS_CLIENT_ID=...
@@ -18,6 +19,7 @@ import time
 import zlib
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, NoReturn
 
@@ -28,10 +30,13 @@ from seventhings.models import (
     CreateReport,
     CreateTask,
     Fields,
+    FieldTypeName,
     FileAttachment,
     HistoryListOptions,
     HistoryResponse,
     ListOptions,
+    ObjectCommentInput,
+    PageOptions,
     PersonListOptions,
     RentalCase,
     RentalCaseReferenceInput,
@@ -44,8 +49,11 @@ from seventhings.models import (
     TimeIntervalUnit,
     UpdateRentalCase,
     UpdateTask,
+    UserListOptions,
+    UserSortBy,
     UserSortOrder,
     eq,
+    in_,
     like,
 )
 
@@ -89,6 +97,9 @@ def run(base_url: str, client_id: str, rate_limit: int) -> None:
         objs = c.objects.list(ListOptions(page=1, per_page=5))
         pf("Objects", f"Listed {len(objs)} object(s) (first page, max 5)")
 
+        demo_field_definitions(c)
+        demo_categories(c)
+
         ts = int(time.time() * 1000)
         new_obj: dict[str, Any] = {
             "inventory_name": "SDK Demo Object",
@@ -120,15 +131,25 @@ def run(base_url: str, client_id: str, rate_limit: int) -> None:
         pf("Objects", f"Unarchived object {obj_uuid}")
 
         history_opts = HistoryListOptions(page=1, per_page=5)
-        object_history = c.objects.history(obj_uuid, history_opts)
-        print_history("Objects", object_history)
-        for entry in object_history.items:
-            pf("History", f"Object event: type={entry.get('type')} date={entry.get('date')}")
-        if object_history.page * object_history.per_page < object_history.total:
-            next_page = HistoryListOptions(
-                page=object_history.page + 1, per_page=object_history.per_page
+        # Paged history reports has_more instead of a total. Older servers answer
+        # 404 for it, so fall back to the deprecated total-based endpoint.
+        try:
+            paged = c.objects.paged_history(obj_uuid, history_opts)
+        except APIError as exc:
+            if not exc.is_not_found:
+                raise
+            pf("History", "Paged object history not available here; using objects.history")
+            print_history("Objects", c.objects.history(obj_uuid, history_opts))
+        else:
+            pf(
+                "History",
+                f"Objects: {len(paged.items)} entries, page={paged.page} "
+                f"per_page={paged.per_page} has_more={paged.has_more}",
             )
-            print_history("Objects", c.objects.history(obj_uuid, next_page))
+            for entry in paged.items:
+                pf("History", f"Object event: type={entry.get('type')} date={entry.get('date')}")
+
+        demo_comments(c, obj_uuid)
 
         # -- Reports ------------------------------------------------------------
         section("Reports", "Listing PDF templates…")
@@ -183,6 +204,8 @@ def run(base_url: str, client_id: str, rate_limit: int) -> None:
         meta = c.files.get(file_uuid)
         pf("Files", f"File metadata — name={meta.name}, type={meta.type}, size={meta.size}")
 
+        demo_files_list(c, "demo.txt")
+
         host_uuid = c.objects.create(
             {"inventory_name": "SDK Demo File Host", "barcode": f"SDK-FILE-{ts}"}
         )
@@ -205,46 +228,11 @@ def run(base_url: str, client_id: str, rate_limit: int) -> None:
         )
         pf("Tasks", f"Created reference object {task_obj_uuid}")
 
-        deadline = (date.today() + timedelta(days=365)).isoformat()
-        task_refs = [TaskReferenceInput(task_obj_uuid)]
-        # Reminders are left out (None); notify=False avoids notifying the assignee.
-        task_uuid = c.tasks.create(
-            CreateTask(
-                title="SDK Demo Task",
-                deadline=deadline,
-                assignees=[me.uuid],
-                references=task_refs,
-                notify=False,
-            )
-        )
-        pf("Tasks", f"Created task {task_uuid} referencing object {task_obj_uuid}")
-        for reminders in ([TimeInterval(TimeIntervalUnit.DAYS, 0)], []):
-            c.tasks.update(
-                task_uuid,
-                UpdateTask(
-                    title="SDK Demo Task",
-                    deadline=deadline,
-                    assignees=[me.uuid],
-                    references=task_refs,
-                    reminders=reminders,
-                    notify=False,
-                ),
-            )
-            task = c.tasks.get(task_uuid)
-            if task.reminders != reminders:
-                fail(f"[Tasks] Unexpected reminders: {task.reminders}")
-            pf("Tasks", f"Verified reminders: {task.reminders} (empty disables reminders)")
-
-        c.tasks.update_status(task_uuid, TaskStatus.CLOSED)
-        pf("Tasks", "Updated task status to closed")
-        print_history("Tasks", c.tasks.history(task_uuid, history_opts))
-
-        c.tasks.delete(task_uuid)
-        pf("Tasks", f"Deleted task {task_uuid}")
-        expect_not_found("Tasks", lambda: c.tasks.get(task_uuid))
-
-        c.objects.delete(task_obj_uuid)
+        with cleanup(lambda: c.objects.delete(task_obj_uuid)):
+            demo_task(c, me.uuid, task_obj_uuid, history_opts)
         pf("Tasks", f"Deleted reference object {task_obj_uuid}")
+
+        demo_users(c, me.lastname)
 
         # -- Persons ------------------------------------------------------------
         section("Persons", "Counting and listing persons…")
@@ -264,6 +252,8 @@ def run(base_url: str, client_id: str, rate_limit: int) -> None:
             pf("Persons", f"persons.get({first.uuid}) → id={by_uuid.id} email={by_uuid.email}")
             by_id = c.persons.get_by_id(first.id)
             pf("Persons", f"persons.get_by_id({first.id}) → uuid={by_id.uuid} email={by_id.email}")
+
+        demo_persons_search(c, persons.items[0].lastname if persons.items else None)
 
         person_defs = c.field_definitions.mandatory(AssetTrackingTemplate.PERSON)
         if person_defs:
@@ -327,6 +317,208 @@ def run(base_url: str, client_id: str, rate_limit: int) -> None:
     print("\nDone — all steps completed successfully.")
 
 
+def unsupported(exc: APIError) -> bool:
+    """True when the server predates an endpoint or property (404, or 400 "additional")."""
+    return exc.is_not_found or (exc.status_code == 400 and "additional" in exc.body.lower())
+
+
+def skip(tag: str, what: str, exc: APIError) -> None:
+    pf(tag, f"Skipped {what}: not supported by this server (HTTP {exc.status_code})")
+
+
+@contextmanager
+def optional(tag: str, what: str) -> Iterator[None]:
+    """Log a skip instead of failing when the server predates API v0.21728."""
+    try:
+        yield
+    except APIError as exc:
+        if not unsupported(exc):
+            raise
+        skip(tag, what, exc)
+
+
+def demo_field_definitions(c: Client) -> None:
+    defs = c.field_definitions.list(AssetTrackingTemplate.ASSET)
+    meta = [d for d in defs if d.is_meta_field]
+    categories = [d for d in defs if d.field_type.name == FieldTypeName.CATEGORY]
+    multi = [d for d in defs if d.field_type.name == FieldTypeName.MULTI_SELECT]
+    pf(
+        "Fields",
+        f"{len(defs)} asset field definition(s): {len(meta)} meta (is_meta_field), "
+        f"{len(categories)} CATEGORY, {len(multi)} MULTI_SELECT",
+    )
+    for d in multi:
+        pf("Fields", f"  multi-select {d.field_key}: default={d.default_value_strings()}")
+    if not multi:
+        pf("Fields", "No MULTI_SELECT field configured on this instance")
+
+
+def demo_categories(c: Client) -> None:
+    section("Objects", "Listing categories…")
+    with optional("Objects", "categories"):
+        page = c.categories.list(PageOptions(page=1, per_page=5))
+        names = [cat.name for cat in page.items]
+        pf("Objects", f"Categories: total={page.total}, first {len(names)}: {names}")
+
+
+def demo_comments(c: Client, obj_uuid: str) -> None:
+    section("Comments", "Commenting on the demo object…")
+    with optional("Comments", "object comments"):
+        comment = c.objects.create_comment(obj_uuid, ObjectCommentInput("SDK demo comment"))
+        with cleanup(lambda: c.objects.delete_comment(obj_uuid, comment)) as done:
+            pf("Comments", f"Created comment {comment}")
+            page = c.objects.list_comments(obj_uuid, PageOptions(page=1, per_page=5))
+            pf("Comments", f"Listed {len(page.items)} comment(s), total={page.total}")
+            for cm in page.items:
+                pf(
+                    "Comments",
+                    f"  {cm.text!r} by {cm.author.name} (resolved={bool(cm.resolution)})",
+                )
+            c.objects.resolve_comment(obj_uuid, comment)
+            if not comment_state(c, obj_uuid, comment).resolution:
+                fail("[Comments] comment was not resolved")
+            pf("Comments", "Resolved comment")
+            c.objects.reopen_comment(obj_uuid, comment)
+            if comment_state(c, obj_uuid, comment).resolution:
+                fail("[Comments] comment was not reopened")
+            pf("Comments", "Reopened comment")
+            c.objects.delete_comment(obj_uuid, comment)
+            done()
+            pf("Comments", f"Deleted comment {comment}")
+
+
+def comment_state(c: Client, obj_uuid: str, comment: str) -> Any:
+    for cm in c.objects.list_comments(obj_uuid, PageOptions(page=1, per_page=50)).items:
+        if cm.uuid == comment:
+            return cm
+    fail("[Comments] created comment not found in list")
+
+
+def demo_files_list(c: Client, name: str) -> None:
+    with optional("Files", "files.list_paged"):
+        page = c.files.list_paged(
+            ListOptions(page=1, per_page=5).where(like("name", name.split(".")[0]))
+        )
+        pf(
+            "Files",
+            f"list_paged(name like {name!r}): {len(page.items)} on page {page.page} "
+            f"(per_page={page.per_page}), total={page.total}",
+        )
+        for f in page.items[:3]:
+            pf("Files", f"  {f.name} ({f.type}, {f.size} bytes)")
+
+
+def demo_users(c: Client, lastname: str | None) -> None:
+    section("Users", "Listing users with a filter, sorted by last name…")
+    with optional("Users", "users.list_paged"):
+        flt = like("lastname", lastname[:3]) if lastname else like("email", "@")
+        page = c.users.list_paged(
+            UserListOptions(
+                page=1, per_page=5, sort_by=UserSortBy.LASTNAME, order=UserSortOrder.ASC
+            ).where(flt)
+        )
+        pf(
+            "Users",
+            f"{flt.field} like {flt.values[0]!r}: {len(page.items)} on page, total={page.total}",
+        )
+        for u in page.items:
+            pf("Users", f"  {u.lastname} {u.firstname} <{u.email}>")
+
+
+def demo_persons_search(c: Client, lastname: str | None) -> None:
+    term = (lastname or "a")[:3]
+    with optional("Persons", "persons filter/quick_search"):
+        flt = c.persons.list(
+            PersonListOptions(page=1, per_page=5, sort_by="id").where(like("last_name", term))
+        )
+        pf(
+            "Persons",
+            f"Filter last_name like {term!r}: {len(flt.items)} on page, total={flt.total}",
+        )
+        quick = c.persons.list(PersonListOptions(page=1, per_page=5, quick_search=term))
+        pf("Persons", f"quick_search {term!r}: {len(quick.items)} on page, total={quick.total}")
+
+
+def demo_task(c: Client, user_uuid: str, ref_uuid: str, history_opts: HistoryListOptions) -> None:
+    deadline = (date.today() + timedelta(days=365)).isoformat()
+    refs = [TaskReferenceInput(ref_uuid)]
+    tags = ["sdk-demo", "Summer festival"]
+    base = CreateTask(
+        title="SDK Demo Task",
+        deadline=deadline,
+        assignees=[user_uuid],
+        references=refs,
+        notify=False,
+    )
+    # Reminders are left out (None); notify=False avoids notifying the assignee.
+    # Tags need API v0.21728; older servers answer 400 "additional properties".
+    tagged = True
+    try:
+        task_uuid = c.tasks.create(replace(base, tags=tags))
+    except APIError as exc:
+        if not unsupported(exc):
+            raise
+        skip("Tasks", "task tags", exc)
+        tagged = False
+        task_uuid = c.tasks.create(base)
+    with cleanup(lambda: c.tasks.delete(task_uuid)) as done:
+        pf("Tasks", f"Created task {task_uuid} referencing object {ref_uuid}")
+        task = c.tasks.get(task_uuid)
+        pf("Tasks", f"Task tags={task.tags} created_at={task.created_at}")
+        for ref in task.references:
+            pf("Tasks", f"  reference {ref.name}: may_open={ref.may_open}")
+        for reminders in ([TimeInterval(TimeIntervalUnit.DAYS, 0)], []):
+            # tags=None (the default) is omitted, so the stored tags are kept.
+            c.tasks.update(task_uuid, UpdateTask(**update_fields(base), reminders=reminders))
+            task = c.tasks.get(task_uuid)
+            if task.reminders != reminders:
+                fail(f"[Tasks] Unexpected reminders: {task.reminders}")
+            pf("Tasks", f"Verified reminders: {task.reminders} (empty disables reminders)")
+        if tagged:
+            if sorted(task.tags) != sorted(tags):
+                fail(f"[Tasks] tags=None should keep tags, got {task.tags}")
+            pf("Tasks", f"Updates with tags=None kept the tags: {task.tags}")
+        with optional("Tasks", "tasks.list_paged"):
+            opts = ListOptions(page=1, per_page=50).sort_by("deadline", SortDirection.DESC)
+            if tagged:
+                opts = opts.where(in_("tags", *tags))
+            page = c.tasks.list_paged(opts)
+            found = any(t.uuid == task_uuid for t in page.items)
+            pf(
+                "Tasks",
+                f"list_paged(tags in {tags if tagged else 'any'}, deadline desc): "
+                f"{len(page.items)} on page, total={page.total}, sort={page.sort}, "
+                f"demo task found={found}",
+            )
+            if tagged and not found:
+                fail("[Tasks] tagged task missing from the tag-filtered list")
+        if tagged:
+            c.tasks.update(task_uuid, UpdateTask(**update_fields(base), tags=[]))
+            if c.tasks.get(task_uuid).tags:
+                fail("[Tasks] tags=[] did not clear the tags")
+            pf("Tasks", "Cleared tags with tags=[]")
+
+        c.tasks.update_status(task_uuid, TaskStatus.CLOSED)
+        pf("Tasks", "Updated task status to closed")
+        print_history("Tasks", c.tasks.history(task_uuid, history_opts))
+
+        c.tasks.delete(task_uuid)
+        done()
+        pf("Tasks", f"Deleted task {task_uuid}")
+        expect_not_found("Tasks", lambda: c.tasks.get(task_uuid))
+
+
+def update_fields(task: CreateTask) -> dict[str, Any]:
+    """Fields of the demo task to resend on a full-state update."""
+    return {
+        "title": task.title,
+        "deadline": task.deadline,
+        "assignees": task.assignees,
+        "references": task.references,
+        "notify": task.notify,
+    }
+
+
 def demo_catalog(c: Client) -> None:
     section("Catalog", "Creating a temporary catalog item…")
     name = f"SDK Demo Catalog {time.time_ns()}"
@@ -372,25 +564,47 @@ def demo_timed_rental(c: Client, user_uuid: str) -> None:
         refs = [RentalCaseReferenceInput(object_uuid)]
         # Supply a renter: the current server returns 500 when it is omitted.
         renter = RentalCaseRenter(RenterType.PLAIN, "SDK Demo")
-        uuid = c.rentals.create(
-            CreateRentalCase(
-                title="SDK Demo Timed Rental",
-                renter=renter,
-                references=refs,
-                is_full_day=False,
-                issue_at=start.isoformat(),
-                due_at=(start + timedelta(hours=2)).isoformat(),
-                issue_date=day.isoformat(),
-                due_date=day.isoformat(),
-                responsible_user_uuid=user_uuid,
-            )
+        # Tags and notify need API v0.21728; older servers answer 400 "additional properties".
+        extras: dict[str, Any] = {"tags": ["sdk-demo", "Summer festival"], "notify": True}
+        new_rental = CreateRentalCase(
+            title="SDK Demo Timed Rental",
+            renter=renter,
+            references=refs,
+            is_full_day=False,
+            issue_at=start.isoformat(),
+            due_at=(start + timedelta(hours=2)).isoformat(),
+            issue_date=day.isoformat(),
+            due_date=day.isoformat(),
+            responsible_user_uuid=user_uuid,
         )
+        try:
+            result = c.rentals.create_with_result(replace(new_rental, **extras))
+        except APIError as exc:
+            if not unsupported(exc):
+                raise
+            skip("Rentals", "tags/notify and create_with_result", exc)
+            extras = {}
+            uuid = c.rentals.create(new_rental)  # explicit older-server fallback
+        else:
+            uuid = result.uuid
+            pf(
+                "Rentals",
+                f"Created rental {uuid} with tags {extras['tags']}; "
+                f"skipped_object_uuids={result.skipped_object_uuids}",
+            )
         with cleanup(lambda: c.rentals.delete(uuid)):
             rental = c.rentals.get(uuid)
             verify_rental_times(rental, start, start + timedelta(hours=2))
+            if extras:
+                pf("Rentals", f"Rental tags={rental.tags} notify={rental.notify}")
+            # notify=False and new tags stick; later updates leave tags=None (kept).
+            update_extras: dict[str, Any] = (
+                {"tags": ["sdk-demo", "updated"], "notify": False} if extras else {}
+            )
             pf("Rentals", f"Verified timed rental {rental.issue_at} → {rental.due_at} (exclusive)")
             # Updates are full replacements: send the complete state.
             update = UpdateRentalCase(
+                **update_extras,
                 title="SDK Demo Timed Rental updated",
                 renter=renter,
                 references=refs,
@@ -402,7 +616,12 @@ def demo_timed_rental(c: Client, user_uuid: str) -> None:
                 responsible_user_uuid=user_uuid,
             )
             c.rentals.update(uuid, update)
-            verify_rental_times(c.rentals.get(uuid), start, start + timedelta(hours=3))
+            rental = c.rentals.get(uuid)
+            verify_rental_times(rental, start, start + timedelta(hours=3))
+            if extras:
+                if rental.notify or sorted(rental.tags) != ["sdk-demo", "updated"]:
+                    fail(f"[Rentals] unexpected notify/tags: {rental.notify} {rental.tags}")
+                pf("Rentals", f"Verified update: notify={rental.notify} tags={rental.tags}")
             full_day = UpdateRentalCase(
                 title=update.title,
                 renter=renter,

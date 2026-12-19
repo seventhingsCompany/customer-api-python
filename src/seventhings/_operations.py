@@ -6,6 +6,7 @@ decoding live in exactly one place.
 
 from __future__ import annotations
 
+import dataclasses
 import posixpath
 from collections.abc import Callable, Mapping
 from typing import IO, Any, TypeVar
@@ -15,18 +16,21 @@ from .errors import DecodeError, RentalCaseRenterRequiredError
 from .models import _decode as d
 from .models.auth import PingResponse, TokenResponse
 from .models.catalog_items import CatalogItem, CatalogItemListResponse
+from .models.categories import CategoryListResponse
 from .models.circularity_hub import AddObjectEntry, CircularityHubOrder, FilterObject
+from .models.comments import ObjectCommentInput, ObjectCommentListResponse
 from .models.enums import AssetTrackingTemplate, SSOAppTarget, SSOProviderName, TaskStatus
 from .models.field_definitions import (
     CreateFieldDefinition,
     FieldDefinition,
     UpdateFieldDefinition,
 )
-from .models.files import File, FileAttachment
+from .models.files import File, FileAttachment, FileListResponse
 from .models.history import (
     HistoryResponse,
     LocationHistoryEntry,
     ObjectHistoryEntry,
+    PagedHistoryResponse,
     PersonHistoryEntry,
     RentalCaseHistoryEntry,
     RoomHistoryEntry,
@@ -35,14 +39,15 @@ from .models.history import (
 from .models.list_options import (
     HistoryListOptions,
     ListOptions,
+    PageOptions,
     PersonListOptions,
     TaskListOptions,
     UserListOptions,
 )
 from .models.persons import Person, PersonListResponse
-from .models.rentals import CreateRentalCase, RentalCase, UpdateRentalCase
+from .models.rentals import CreateRentalCase, RentalCase, RentalCaseCreateResult, UpdateRentalCase
 from .models.reports import CreateReport, ReportTemplate
-from .models.tasks import CreateTask, Task, UpdateTask
+from .models.tasks import CreateTask, Task, TaskListResponse, UpdateTask
 from .models.users import User, UserListResponse
 
 T = TypeVar("T")
@@ -258,7 +263,62 @@ def object_files(uuid: str, attachments: list[FileAttachment], *, add: bool) -> 
 def object_history(
     uuid: str, opts: HistoryListOptions | None
 ) -> Operation[HistoryResponse[ObjectHistoryEntry]]:
+    """Deprecated endpoint (``GET /object/{uuid}/history``); see ``object_paged_history``."""
     return _history(f"object/{segment(uuid)}/history", opts, lambda i: d.obj(i, "history entry"))
+
+
+def object_paged_history(
+    uuid: str, opts: HistoryListOptions | None
+) -> Operation[PagedHistoryResponse[ObjectHistoryEntry]]:
+    return Operation(
+        "GET",
+        f"object/{segment(uuid)}/paged-history",
+        lambda resp: PagedHistoryResponse.from_dict(
+            resp.json(), lambda i: d.obj(i, "history entry")
+        ),
+        query=_qs(opts),
+    )
+
+
+def _comments(object_uuid: str) -> str:
+    return f"object/{segment(object_uuid)}/comments"
+
+
+def _comment(object_uuid: str, comment_uuid: str) -> str:
+    return f"{_comments(object_uuid)}/{segment(comment_uuid)}"
+
+
+def object_comments_list(
+    object_uuid: str, opts: PageOptions | None
+) -> Operation[ObjectCommentListResponse]:
+    return Operation(
+        "GET", _comments(object_uuid), _one(ObjectCommentListResponse.from_dict), query=_qs(opts)
+    )
+
+
+def object_comment_create(object_uuid: str, comment: ObjectCommentInput) -> Operation[str]:
+    return Operation(
+        "POST", _comments(object_uuid), uuid_from_location_uuid, json=comment.to_dict()
+    )
+
+
+def object_comment_delete(object_uuid: str, comment_uuid: str) -> Operation[None]:
+    return Operation("DELETE", _comment(object_uuid, comment_uuid), _none)
+
+
+def object_comment_resolve(object_uuid: str, comment_uuid: str) -> Operation[None]:
+    return Operation("PUT", f"{_comment(object_uuid, comment_uuid)}/resolution", _none)
+
+
+def object_comment_reopen(object_uuid: str, comment_uuid: str) -> Operation[None]:
+    return Operation("DELETE", f"{_comment(object_uuid, comment_uuid)}/resolution", _none)
+
+
+# --- categories -------------------------------------------------------------
+
+
+def categories_list(opts: PageOptions | None) -> Operation[CategoryListResponse]:
+    return Operation("GET", "categories", _one(CategoryListResponse.from_dict), query=_qs(opts))
 
 
 def room_history(
@@ -277,7 +337,12 @@ def location_history(
 
 
 def users_list(opts: UserListOptions | None) -> Operation[UserListResponse]:
+    """Deprecated endpoint (``GET /users``); see ``users_list_paged``."""
     return Operation("GET", "users", _one(UserListResponse.from_dict), query=_qs(opts))
+
+
+def users_list_paged(opts: UserListOptions | None) -> Operation[UserListResponse]:
+    return Operation("GET", "user-list", _one(UserListResponse.from_dict), query=_qs(opts))
 
 
 def user_get(uuid: str) -> Operation[User]:
@@ -329,6 +394,13 @@ def files_list() -> Operation[list[File]]:
     return Operation("GET", "files", _list_of(File.from_dict))
 
 
+def files_list_paged(opts: ListOptions | None) -> Operation[FileListResponse]:
+    # The endpoint has no sort parameter, so sort entries are never sent.
+    if opts is not None:
+        opts = dataclasses.replace(opts, sort={})
+    return Operation("GET", "files", _one(FileListResponse.from_dict), query=_qs(opts))
+
+
 def file_get(uuid: str) -> Operation[File]:
     return Operation("GET", f"file/{segment(uuid)}", _one(File.from_dict))
 
@@ -363,7 +435,14 @@ _TASKS = "task-management"
 
 
 def tasks_list(opts: TaskListOptions | None) -> Operation[list[Task]]:
+    """Deprecated endpoint (``GET /task-management/tasks``); see ``task_list_paged``."""
     return Operation("GET", f"{_TASKS}/tasks", _bare_list_of(Task.from_dict), query=_qs(opts))
+
+
+def task_list_paged(opts: ListOptions | None) -> Operation[TaskListResponse]:
+    # The task list's sort enum is lowercase, whichever case the caller used.
+    query = "" if opts is None else opts.encode_lowercase_sort()
+    return Operation("GET", f"{_TASKS}/task-list", _one(TaskListResponse.from_dict), query=query)
 
 
 def task_create(task: CreateTask) -> Operation[str]:
@@ -410,9 +489,33 @@ def _require_renter(rental: CreateRentalCase) -> None:
         raise RentalCaseRenterRequiredError()
 
 
+def _rental_create_result(resp: Response) -> RentalCaseCreateResult:
+    uuid = uuid_from_location_uuid(resp)
+    # The rental case exists once the 201 arrived, so an unreadable body must not
+    # turn the call into an error: the skipped list then stays empty.
+    skipped: list[str] = []
+    if resp.content.strip():
+        try:
+            body = resp.json()
+        except DecodeError:
+            body = None
+        if isinstance(body, dict):
+            skipped = d.str_list(body.get("skipped_object_uuids"))
+    return RentalCaseCreateResult(uuid=uuid, skipped_object_uuids=skipped)
+
+
+def rental_create_with_result(rental: CreateRentalCase) -> Operation[RentalCaseCreateResult]:
+    _require_renter(rental)
+    return Operation(
+        "POST", f"{_RENTALS}/rental-case", _rental_create_result, json=rental.to_dict()
+    )
+
+
 def rental_create(rental: CreateRentalCase) -> Operation[str]:
     _require_renter(rental)
-    return Operation("POST", f"{_RENTALS}/rental-case", uuid_from_location, json=rental.to_dict())
+    return Operation(
+        "POST", f"{_RENTALS}/rental-case", uuid_from_location_uuid, json=rental.to_dict()
+    )
 
 
 def rental_get(uuid: str) -> Operation[RentalCase]:

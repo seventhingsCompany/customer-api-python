@@ -2,11 +2,19 @@
 
 from .auth import PingResponse, TokenResponse
 from .catalog_items import CatalogItem, CatalogItemListResponse
+from .categories import Category, CategoryListResponse
 from .circularity_hub import (
     AddObjectEntry,
     CircularityHubBillingData,
     CircularityHubOrder,
     FilterObject,
+)
+from .comments import (
+    CommentResolution,
+    CommentUser,
+    ObjectComment,
+    ObjectCommentInput,
+    ObjectCommentListResponse,
 )
 from .enums import (
     AssetTrackingTemplate,
@@ -39,11 +47,12 @@ from .field_definitions import (
     UpdateFieldDefinition,
 )
 from .fields import Fields
-from .files import AttachmentFile, File, FileAttachment
+from .files import AttachmentFile, File, FileAttachment, FileListResponse
 from .history import (
     HistoryResponse,
     LocationHistoryEntry,
     ObjectHistoryEntry,
+    PagedHistoryResponse,
     PersonHistoryEntry,
     RentalCaseHistoryEntry,
     RoomHistoryEntry,
@@ -53,6 +62,7 @@ from .list_options import (
     FilterEntry,
     HistoryListOptions,
     ListOptions,
+    PageOptions,
     PersonListOptions,
     TaskListOptions,
     UserListOptions,
@@ -75,6 +85,7 @@ from .persons import Person, PersonListResponse
 from .rentals import (
     CreateRentalCase,
     RentalCase,
+    RentalCaseCreateResult,
     RentalCaseReference,
     RentalCaseReferenceInput,
     RentalCaseRenter,
@@ -84,6 +95,7 @@ from .reports import CreateReport, ReportTemplate
 from .tasks import (
     CreateTask,
     Task,
+    TaskListResponse,
     TaskReference,
     TaskReferenceInput,
     TimeInterval,
@@ -100,8 +112,12 @@ __all__ = [
     "AttachmentFile",
     "CatalogItem",
     "CatalogItemListResponse",
+    "Category",
+    "CategoryListResponse",
     "CircularityHubBillingData",
     "CircularityHubOrder",
+    "CommentResolution",
+    "CommentUser",
     "CreateFieldDefinition",
     "CreateRentalCase",
     "CreateReport",
@@ -115,6 +131,7 @@ __all__ = [
     "Fields",
     "File",
     "FileAttachment",
+    "FileListResponse",
     "FilterEntry",
     "FilterObject",
     "FilterOperator",
@@ -123,13 +140,19 @@ __all__ = [
     "ListOptions",
     "LocationHistoryEntry",
     "LoginDeniedReason",
+    "ObjectComment",
+    "ObjectCommentInput",
+    "ObjectCommentListResponse",
     "ObjectHistoryEntry",
+    "PageOptions",
+    "PagedHistoryResponse",
     "Person",
     "PersonHistoryEntry",
     "PersonListOptions",
     "PersonListResponse",
     "PingResponse",
     "RentalCase",
+    "RentalCaseCreateResult",
     "RentalCaseHistoryEntry",
     "RentalCaseReference",
     "RentalCaseReferenceInput",
@@ -145,6 +168,7 @@ __all__ = [
     "Task",
     "TaskHistoryEntry",
     "TaskListOptions",
+    "TaskListResponse",
     "TaskReference",
     "TaskReferenceInput",
     "TaskReferenceStatus",
