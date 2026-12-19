@@ -227,7 +227,7 @@ page = client.tasks.list_paged(
 print(page.total, page.sort, [(t.title, t.tags) for t in page.items])
 ```
 
-`CreateTask`, `CreateRentalCase` and the update types accept `tags` (and rental cases `notify`). Create bodies omit empty tags. On update, `tags=None` is omitted (the API keeps the stored tags) and `tags=[]` clears them; Go sends `null` instead of omitting. These properties need an API v0.21728 server, and older ones answer 400. Task and rental references now carry `may_open`.
+`CreateTask`, `CreateRentalCase` and the update types accept `tags` (and rental cases `notify`). Create bodies omit empty tags. On update, `tags=None` is omitted (the API keeps the stored tags) and `tags=[]` clears them. These properties need an API v0.21728 server, and older ones answer 400. Task and rental references now carry `may_open`.
 
 Comments on objects and categories:
 

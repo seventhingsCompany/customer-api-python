@@ -59,7 +59,7 @@ scripts/run-integration.sh [pytest args]   # live tests; needs .env (see .env.ex
 
 **Tasks**
 - `reminders=None` is omitted from the body; `[]` is sent and disables reminders.
-- `tags` are omitted when None or empty on create. On update (tasks and rental cases) `None` is omitted and `[]` is sent to clear. Go sends `null` for nil; Python omits it because servers older than v0.21728 reject unknown properties (400 "additional properties") and the API treats null as "keep".
+- `tags` are omitted when None or empty on create. On update (tasks and rental cases) `None` is omitted and `[]` is sent to clear. Never send `null` (Go agrees): servers older than v0.21728 reject a `tags` key (400 "additional properties"), and the API treats omitted as "keep".
 - `tasks.list_paged` sends sort keys alphabetically and the directions lowercase; `files.list_paged` strips sort entirely.
 
 **Rate limiting**

@@ -182,9 +182,8 @@ class UpdateRentalCase(CreateRentalCase):
     omitted values may be cleared. Omit the kind and times to keep the stored kind.
 
     ``tags=None`` is omitted (the API keeps the stored tags); ``tags=[]`` is sent and
-    removes them all. Go sends ``null`` for nil, which the API treats the same, but
-    older servers reject the unknown property, so Python omits it. ``notify`` is sent
-    only when set.
+    removes them all (as in Go). Never ``null``: older servers reject a ``tags`` key on
+    the rental-case PUT. ``notify`` is sent only when set.
     """
 
     def to_dict(self) -> dict[str, Any]:

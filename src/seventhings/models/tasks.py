@@ -150,8 +150,7 @@ class UpdateTask(CreateTask):
     """Request body for replacing a task (same shape as CreateTask).
 
     ``tags=None`` is omitted (the API keeps the stored tags); ``tags=[]`` is sent and
-    clears them. Go sends ``null`` for nil, which the API treats the same, but older
-    servers reject the unknown property, so Python omits it.
+    clears them (as in Go).
     """
 
     def to_dict(self) -> dict[str, Any]:
