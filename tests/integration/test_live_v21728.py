@@ -30,6 +30,7 @@ from seventhings.models import (
     RenterType,
     SortDirection,
     TaskReferenceInput,
+    UpdateRentalCase,
     UpdateTask,
     UserListOptions,
     UserSortBy,
@@ -187,7 +188,7 @@ def test_task_list_paged(client: Client, cleanup: Cleanup) -> None:
     )
     assert (listing.total, len(listing.items), listing.page, listing.per_page) == (1, 1, 1, 5)
     assert listing.items[0].uuid == uuid
-    assert listing.sort.get("deadline") == "desc"
+    assert str(listing.sort.get("deadline")).lower() == "desc"  # server echoes uppercase
     assert listing.items[0].created_at
     assert listing.items[0].references[0].may_open
 
@@ -208,6 +209,25 @@ def test_task_list_paged(client: Client, cleanup: Cleanup) -> None:
         ),
     )
     assert client.tasks.get(uuid).tags == [f"other-{suffix}"]
+
+    # tags omitted keep the stored tags; [] clears them.
+    def update_task(**kw: Any) -> None:
+        client.tasks.update(
+            uuid,
+            UpdateTask(
+                title=task.title,
+                deadline=task.deadline,
+                assignees=task.assignees,
+                references=references,
+                reminders=[],
+                **kw,
+            ),
+        )
+
+    update_task()
+    assert client.tasks.get(uuid).tags == [f"other-{suffix}"]
+    update_task(tags=[])
+    assert client.tasks.get(uuid).tags == []
 
     with pytest.raises(APIError) as bogus:
         client.tasks.list_paged(ListOptions().where(eq("bogus", "1")))
@@ -319,6 +339,31 @@ def test_rental_case_create_with_result(client: Client, cleanup: Cleanup) -> Non
     cleanup(lambda: client.rentals.delete(tagged.uuid))
     got = client.rentals.get(tagged.uuid)
     assert len(got.tags) == 1 and got.notify
+
+    # Update: omitted tags keep the stored tags; [] clears them; notify=False sticks.
+    kept = list(got.tags)
+
+    def update_rental(**kw: Any) -> None:
+        base = rental("2099-03-01", "2099-03-05")
+        client.rentals.update(
+            tagged.uuid,
+            UpdateRentalCase(
+                title=base.title,
+                renter=base.renter,
+                references=base.references,
+                issue_date="2099-03-01",
+                due_date="2099-03-05",
+                comment=base.comment,
+                responsible_user_uuid=user,
+                **kw,
+            ),
+        )
+
+    update_rental()
+    assert client.rentals.get(tagged.uuid).tags == kept
+    update_rental(tags=[], notify=False)
+    got = client.rentals.get(tagged.uuid)
+    assert got.tags == [] and not got.notify
 
 
 def test_field_definitions_new_fields(client: Client) -> None:

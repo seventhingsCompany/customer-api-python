@@ -85,5 +85,8 @@ scripts/run-integration.sh [pytest args]   # live tests; needs .env (see .env.ex
 - `SortMap` in Go is a plain `dict[str, str]` here (`[]` decodes to `{}`).
 
 **Live instance (observed 2026-12-19, sdk-conformance-test)**
-- It predates v0.21728: `/categories`, `/object/{uuid}/comments`, `/object/{uuid}/paged-history`, `/user-list` answer 404; `tags`/`notify` in request bodies answer 400 "additional properties". `tests/integration/test_live_v21728.py` skips on those (`skip_if_not_deployed`); the skipped shapes are unverified against a live server. Re-run `scripts/run-integration.sh` after the instance is upgraded.
+- The instance runs v0.21728 since 2026-12-19; all new endpoints, `tags`/`notify`, `may_open`, `is_meta_field` and the CATEGORY field type are verified live (no MULTI_SELECT field exists there yet). `skip_if_not_deployed` in `tests/integration/test_live_v21728.py` stays so the suite still runs against older instances (404, or 400 "additional properties").
+- Task-list sort: the server accepts only lowercase `asc`/`desc` (uppercase answers 400) but echoes `sort` in UPPERCASE (`{"deadline": "DESC"}`); compare case-insensitively. The SDK already sends lowercase.
+- Overlapping rental creation answers 400 "Rental case references are not available", not 201 with `skipped_object_uuids`.
+- Update with `tags` omitted keeps the stored tags; `tags=[]` clears them (tasks, rental cases); `notify=False` on rental update sticks.
 - `GET /files` honours `page`, `per_page` and `filter`; `GET /persons` honours `filter` and `quick_search`. An unknown persons filter field answers 500, not 400.
