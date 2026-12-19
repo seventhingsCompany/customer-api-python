@@ -120,15 +120,23 @@ def run(base_url: str, client_id: str, rate_limit: int) -> None:
         pf("Objects", f"Unarchived object {obj_uuid}")
 
         history_opts = HistoryListOptions(page=1, per_page=5)
-        object_history = c.objects.history(obj_uuid, history_opts)
-        print_history("Objects", object_history)
-        for entry in object_history.items:
-            pf("History", f"Object event: type={entry.get('type')} date={entry.get('date')}")
-        if object_history.page * object_history.per_page < object_history.total:
-            next_page = HistoryListOptions(
-                page=object_history.page + 1, per_page=object_history.per_page
+        # Paged history reports has_more instead of a total. Older servers answer
+        # 404 for it, so fall back to the deprecated total-based endpoint.
+        try:
+            paged = c.objects.paged_history(obj_uuid, history_opts)
+        except APIError as exc:
+            if not exc.is_not_found:
+                raise
+            pf("History", "Paged object history not available here; using objects.history")
+            print_history("Objects", c.objects.history(obj_uuid, history_opts))
+        else:
+            pf(
+                "History",
+                f"Objects: {len(paged.items)} entries, page={paged.page} "
+                f"per_page={paged.per_page} has_more={paged.has_more}",
             )
-            print_history("Objects", c.objects.history(obj_uuid, next_page))
+            for entry in paged.items:
+                pf("History", f"Object event: type={entry.get('type')} date={entry.get('date')}")
 
         # -- Reports ------------------------------------------------------------
         section("Reports", "Listing PDF templates…")
