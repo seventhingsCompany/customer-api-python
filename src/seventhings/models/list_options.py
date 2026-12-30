@@ -199,7 +199,10 @@ class UserListOptions:
 
 @dataclass(slots=True)
 class PersonListOptions:
-    """Paging and sorting for persons. ``sort_by`` is any person field key."""
+    """Paging and sorting for persons. ``sort_by`` is any person field key (default ``id``).
+
+    Sent as ``sort[field]=ASC``: the server ignores ``sort_by`` and ``order`` on persons.
+    """
 
     page: int | None = None
     per_page: int | None = None
@@ -215,14 +218,13 @@ class PersonListOptions:
         return self
 
     def encode(self) -> str:
-        base = _encode_pairs(
-            ("page", self.page),
-            ("per_page", self.per_page),
-            ("sort_by", self.sort_by),
-            ("order", self.order),
-        )
+        base = _encode_pairs(("page", self.page), ("per_page", self.per_page))
+        sort = ""
+        if self.sort_by or self.order:
+            direction = UserSortOrder(self.order or UserSortOrder.ASC).value.upper()
+            sort = f"sort[{self.sort_by or 'id'}]={direction}"
         quick = _encode_pairs(("quick_search", self.quick_search))
-        return "&".join(p for p in [base, *_encode_filters(self.filters), quick] if p)
+        return "&".join(p for p in [base, sort, *_encode_filters(self.filters), quick] if p)
 
 
 @dataclass(slots=True)

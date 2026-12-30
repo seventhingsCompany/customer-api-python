@@ -390,3 +390,43 @@ def test_field_definition_new_fields() -> None:
     assert cat.field_type.name is FieldTypeName.CATEGORY
     assert cat.is_meta_field is False and cat.default_value_strings() is None
     assert FieldDefinition.from_dict({"default_value": [1]}).default_value_strings() is None
+
+
+def test_rental_update_status_and_task_reference_status() -> None:
+    from dataclasses import replace
+
+    from seventhings.models import (
+        PersonListOptions,
+        RentalCaseRenter,
+        RentalCaseStatus,
+        RenterType,
+        TaskReferenceInput,
+        TaskReferenceStatus,
+        TaskReferenceType,
+        UserSortOrder,
+    )
+    from seventhings.models.persons import PersonListResponse
+
+    rental = UpdateRentalCase(
+        title="x",
+        renter=RentalCaseRenter(RenterType.PLAIN, "Bob"),
+        issue_date="2026-01-01",
+        due_date="2026-01-02",
+        responsible_user_uuid="u",
+    )
+    assert "status" not in rental.to_dict()
+    rental = replace(rental, status=RentalCaseStatus.BORROWED)
+    assert rental.to_dict()["status"] == "borrowed"
+
+    ref = TaskReferenceInput("o", TaskReferenceType.ASSET)
+    task = UpdateTask(title="T", references=[ref])
+    body = task.to_dict()
+    assert "attachments" not in body and "status" not in body["references"][0]
+    task = replace(task, references=[replace(ref, status=TaskReferenceStatus.DONE)], attachments=[])
+    body = task.to_dict()
+    assert body["attachments"] == [] and body["references"][0]["status"] == "done"
+
+    assert PersonListOptions(order=UserSortOrder.DESC).encode() == "sort[id]=DESC"
+    assert PersonListResponse.from_dict({"items": [], "sort": {"id": "DESC"}}).sort == {
+        "id": "DESC"
+    }

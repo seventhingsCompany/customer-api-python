@@ -1,0 +1,265 @@
+{
+  "schemas": {
+    "AccessAndRefreshTokenResponse": [
+      "src/seventhings/models/auth.py#TokenResponse"
+    ],
+    "AuthLoginOrRefreshTokenFormData": [
+      "src/seventhings/_operations.py"
+    ],
+    "AuthLoginRequest": [
+      "src/seventhings/_operations.py"
+    ],
+    "CatalogItem": [
+      "src/seventhings/models/catalog_items.py#CatalogItem"
+    ],
+    "CreateCatalogItem": [
+      "src/seventhings/_operations.py"
+    ],
+    "CreateFile": [
+      "src/seventhings/_operations.py"
+    ],
+    "CreatePerson": [
+      "src/seventhings/_operations.py"
+    ],
+    "CreateRentalCase": [
+      "src/seventhings/models/rentals.py#UpdateRentalCase",
+      "src/seventhings/models/rentals.py#CreateRentalCase"
+    ],
+    "CreateReport": [
+      "src/seventhings/models/reports.py#CreateReport"
+    ],
+    "CreateTask": [
+      "src/seventhings/models/tasks.py#CreateTask"
+    ],
+    "FieldDefinition": [
+      "src/seventhings/models/field_definitions.py#FieldDefinition"
+    ],
+    "FieldDefinitionTemplate": [
+      "src/seventhings/models/field_definitions.py#CreateFieldDefinition"
+    ],
+    "File": [
+      "src/seventhings/models/files.py#File"
+    ],
+    "FilterObject": [
+      "src/seventhings/models/circularity_hub.py#FilterObject"
+    ],
+    "LocationHistoryEntry": [
+      "src/seventhings/models/history.py#LocationHistoryEntry"
+    ],
+    "ObjectComment": [
+      "src/seventhings/models/comments.py#ObjectComment"
+    ],
+    "ObjectCommentInput": [
+      "src/seventhings/models/comments.py#ObjectCommentInput"
+    ],
+    "PersonHistoryEntry": [
+      "src/seventhings/models/history.py#PersonHistoryEntry"
+    ],
+    "RefreshTokenRequest": [
+      "src/seventhings/_operations.py"
+    ],
+    "RentalCase": [
+      "src/seventhings/models/rentals.py#RentalCase"
+    ],
+    "RentalCaseAttachmentFile": [
+      "src/seventhings/models/files.py#AttachmentFile"
+    ],
+    "RentalCaseHistoryEntry": [
+      "src/seventhings/models/history.py#RentalCaseHistoryEntry"
+    ],
+    "RentalCaseReference": [
+      "src/seventhings/models/rentals.py#RentalCaseReference"
+    ],
+    "ReportTemplate": [
+      "src/seventhings/models/reports.py#ReportTemplate"
+    ],
+    "RoomHistoryEntry": [
+      "src/seventhings/models/history.py#RoomHistoryEntry"
+    ],
+    "SSOAuthCodeTokenRequest": [
+      "src/seventhings/_operations.py"
+    ],
+    "Task": [
+      "src/seventhings/models/tasks.py#Task"
+    ],
+    "TaskAttachmentFile": [
+      "src/seventhings/models/files.py#AttachmentFile"
+    ],
+    "TaskHistoryEntry": [
+      "src/seventhings/models/history.py#TaskHistoryEntry"
+    ],
+    "TaskReference": [
+      "src/seventhings/models/tasks.py#TaskReference"
+    ],
+    "TaskReference@input": [
+      "src/seventhings/models/tasks.py#TaskReferenceInput"
+    ],
+    "TaskTimeInterval": [
+      "src/seventhings/models/tasks.py#TimeInterval"
+    ],
+    "UpdateTask": [
+      "src/seventhings/models/tasks.py#UpdateTask",
+      "src/seventhings/models/tasks.py#CreateTask"
+    ],
+    "User": [
+      "src/seventhings/models/users.py#User"
+    ]
+  },
+  "enums": {
+    "AssetTrackingTemplate": [
+      "src/seventhings/models/enums.py#AssetTrackingTemplate"
+    ],
+    "AuthLoginOrRefreshTokenFormData.grant_type": [
+      "src/seventhings/_operations.py"
+    ],
+    "AuthLoginRequest.grant_type": [
+      "src/seventhings/_operations.py"
+    ],
+    "CreateRentalCase.status": [
+      "src/seventhings/models/enums.py#RentalCaseStatus"
+    ],
+    "FieldType.name": [
+      "src/seventhings/models/enums.py#FieldTypeName"
+    ],
+    "RefreshTokenRequest.grant_type": [
+      "src/seventhings/_operations.py"
+    ],
+    "RentalCase.status": [
+      "src/seventhings/models/enums.py#RentalCaseStatus"
+    ],
+    "RentalCaseReferenceType": [
+      "src/seventhings/models/enums.py#RentalCaseReferenceType"
+    ],
+    "SSOAppTarget": [
+      "src/seventhings/models/enums.py#SSOAppTarget"
+    ],
+    "SSOAuthCodeTokenRequest.grant_type": [
+      "src/seventhings/_operations.py"
+    ],
+    "SSOProviderName": [
+      "src/seventhings/models/enums.py#SSOProviderName"
+    ],
+    "TaskReferenceStatus": [
+      "src/seventhings/models/enums.py#TaskReferenceStatus"
+    ],
+    "TaskReferenceType": [
+      "src/seventhings/models/enums.py#TaskReferenceType"
+    ],
+    "TaskStatus": [
+      "src/seventhings/models/enums.py#TaskStatus"
+    ],
+    "TaskTimeInterval.unit": [
+      "src/seventhings/models/enums.py#TimeIntervalUnit"
+    ],
+    "UserIsNotAllowedToLoginDetail.detail": [
+      "src/seventhings/models/enums.py#LoginDeniedReason"
+    ]
+  },
+  "allowed": {
+    "ObjectHistoryEntry": "returned as raw entries; the properties depend on the type",
+    "ObjectHistoryEntry.type": "returned as raw entries; the properties depend on the type",
+    "AuthLoginOrRefreshTokenFormData.grant_type.authorization_code": "authorization code login (PKCE) is not supported yet",
+    "AuthLoginOrRefreshTokenFormData.code": "authorization code login (PKCE) is not supported yet",
+    "AuthLoginOrRefreshTokenFormData.code_verifier": "authorization code login (PKCE) is not supported yet",
+    "AuthLoginOrRefreshTokenFormData.redirect_uri": "authorization code login (PKCE) is not supported yet",
+    "UpdateTask.uuid": "the server takes the UUID from the path",
+    "CreateLocation": "the server expects flat fields, not {fields: ...}",
+    "Location": "the server returns flat fields, not {uuid, fields}",
+    "TaskReference@input.name": "read-only",
+    "TaskReference@input.id": "read-only",
+    "TaskReference@input.may_open": "read-only",
+    "UserIsNotAllowedToLoginDetail": "the error keeps the raw body; LoginDeniedReason lists the values"
+  },
+  "operations": [
+    "pingApi",
+    "postAuthToken",
+    "deleteAuthTokens",
+    "getAssetTrackingObjects",
+    "getAssetTrackingObjectsCount",
+    "postAssetTrackingObject",
+    "getAssetTrackingObject",
+    "patchAssetTrackingObject",
+    "finalkyDeleteAssetTrackingObject",
+    "getAssetTrackingObjectByBarcode",
+    "getAssetTrackingObjectHistory",
+    "getAssetTrackingObjectPagedHistory",
+    "getAssetTrackingObjectComments",
+    "postAssetTrackingObjectComment",
+    "deleteAssetTrackingObjectComment",
+    "putAssetTrackingObjectCommentResolution",
+    "deleteAssetTrackingObjectCommentResolution",
+    "archiveAssetTrackingObject",
+    "unarchiveAssetTrackingObject",
+    "addFileToObjectsFieldDefinition",
+    "removeFileFromObjectsFieldDefinition",
+    "getAssetTrackingRooms",
+    "getAssetTrackingRoomsCount",
+    "postAssetTrackingRoom",
+    "getAssetTrackingRoom",
+    "putAssetTrackingRoom",
+    "deleteAssetTrackingRoom",
+    "getAssetTrackingRoomHistory",
+    "getAssetTrackingLocations",
+    "getAssetTrackingLocationsCount",
+    "postAssetTrackingLocation",
+    "getAssetTrackingLocation",
+    "putAssetTrackingLocation",
+    "deleteAssetTrackingLocation",
+    "getAssetTrackingLocationHistory",
+    "getUserList",
+    "getUserListWithFilters",
+    "getUserDetail",
+    "getUserDetailById",
+    "listReportTemplates",
+    "createReport",
+    "getPersonList",
+    "createAssetTrackingPerson",
+    "getPersonDetail",
+    "putAssetTrackingPerson",
+    "deleteAssetTrackingPerson",
+    "getAssetTrackingPersonHistory",
+    "getAssetTrackingPersonsCount",
+    "getPersonDetailById",
+    "createUserFromAssetTrackingPerson",
+    "getAssetTrackingCatalogItems",
+    "createAssetTrackingCatalogItem",
+    "getAssetTrackingCatalogItem",
+    "putAssetTrackingCatalogItem",
+    "deleteAssetTrackingCatalogItem",
+    "getTasks",
+    "getTaskList",
+    "createTask",
+    "getTask",
+    "updateTask",
+    "deleteTask",
+    "updateTaskStatus",
+    "getTaskHistory",
+    "getRentalCases",
+    "createRentalCase",
+    "getRentalCase",
+    "updateRentalCase",
+    "deleteRentalCase",
+    "getRentalCaseHistory",
+    "getCategories",
+    "getAssetTrackingFieldDefinitions",
+    "postAssetTrackingFieldDefinition",
+    "getAssetTrackingFieldDefinition",
+    "putAssetTrackingFieldDefinition",
+    "getFiles",
+    "postFiles",
+    "getFile",
+    "getFileData",
+    "getFileThumbnail",
+    "postAssetTrackingObjectSuggestChubCategory",
+    "postAssetTrackingObjectSuggestChubPrice",
+    "postAssetTrackingObjectChubAdd",
+    "getItemsFromCircularityHub",
+    "getOneItemFromCircularityHub",
+    "deleteOneItemFromCircularityHub",
+    "updateOneItemFromCircularityHub",
+    "getOrdersFromCircularityHub",
+    "createOrderOfItemsForCircularityHub",
+    "getOneOrderFromCircularityHub",
+    "updateOneOrderFromCircularityHub"
+  ]
+}

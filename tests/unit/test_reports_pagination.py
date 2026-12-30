@@ -111,4 +111,4 @@ def test_users_and_persons_all(h: Harness) -> None:
     h.respond(json_body={"items": [{"person_uuid": "p-1"}], **listing})
     persons = h.collect(lambda c: c.persons.all(PersonListOptions(sort_by="email")))
     assert [p.uuid for p in persons] == ["p-1"]
-    assert h.query() == "page=1&per_page=100&sort_by=email"
+    assert h.query() == "page=1&per_page=100&sort[email]=ASC"

@@ -82,3 +82,10 @@ def enum(cls: type[E], value: Any) -> E | str:
 
 def str_list(value: Any) -> list[str]:
     return [v for v in arr(value, "string list") if isinstance(v, str)]
+
+
+def sort_map(value: Any) -> dict[str, str]:
+    """Decode a sort map; PHP encodes an empty map as ``[]``."""
+    if isinstance(value, dict):
+        return {str(k): str(v) for k, v in value.items()}
+    return {}

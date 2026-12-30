@@ -38,7 +38,7 @@ def test_persons_list_and_count(h: Harness) -> None:
     resp = h.call(lambda c: c.persons.list(opts))
     assert resp.items[0].uuid == "p-1"
     assert h.path(0) == "/persons"
-    assert h.query(0) == "page=1&sort_by=last_name&order=desc"
+    assert h.query(0) == "page=1&sort[last_name]=DESC"
     assert h.call(lambda c: c.persons.count()) == 3
     assert h.path(1) == "/persons/count"
 

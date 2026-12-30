@@ -105,8 +105,8 @@ def test_user_list_options() -> None:
 
 
 def test_person_list_options_free_form_sort() -> None:
-    opts = PersonListOptions(page=2, sort_by="last name", order=UserSortOrder.ASC)
-    assert opts.encode() == "page=2&sort_by=last+name&order=asc"
+    opts = PersonListOptions(page=2, sort_by="last_name", order=UserSortOrder.ASC)
+    assert opts.encode() == "page=2&sort[last_name]=ASC"
 
 
 def test_task_list_options() -> None:
