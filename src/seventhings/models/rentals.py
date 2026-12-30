@@ -184,10 +184,17 @@ class UpdateRentalCase(CreateRentalCase):
     ``tags=None`` is omitted (the API keeps the stored tags); ``tags=[]`` is sent and
     removes them all (as in Go). Never ``null``: older servers reject a ``tags`` key on
     the rental-case PUT. ``notify`` is sent only when set.
+
+    ``status=None`` is omitted (the API keeps the stored status). The server allows only
+    certain transitions, e.g. ``borrowed`` after ``confirmed``, and answers others with 400.
     """
+
+    status: RentalCaseStatus | str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         body = CreateRentalCase.to_dict(self)
+        if self.status is not None:
+            body["status"] = str(self.status)
         if self.tags is not None:
             body["tags"] = list(self.tags)
         return body

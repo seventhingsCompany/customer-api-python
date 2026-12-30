@@ -417,7 +417,7 @@ class AsyncUsersService(_AsyncService):
         """Iterate every user across all pages (``opts.page`` is ignored)."""
 
         async def fetch(page: int) -> builtins.list[User]:
-            return (await self.list(options_for_page(opts, UserListOptions, page))).items
+            return (await self.list_paged(options_for_page(opts, UserListOptions, page))).items
 
         async for user in _walk(fetch, _per_page(opts)):
             yield user

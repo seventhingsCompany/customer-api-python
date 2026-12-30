@@ -90,3 +90,11 @@ scripts/run-integration.sh [pytest args]   # live tests; needs .env (see .env.ex
 - Overlapping rental creation answers 400 "Rental case references are not available", not 201 with `skipped_object_uuids`.
 - Update with `tags` omitted keeps the stored tags; `tags=[]` clears them (tasks, rental cases); `notify=False` on rental update sticks.
 - `GET /files` honours `page`, `per_page` and `filter`; `GET /persons` honours `filter` and `quick_search`. An unknown persons filter field answers 500, not 400.
+
+### SDK v1.7.0 notes (keep in sync across the four SDKs)
+
+- `UpdateRentalCase` status: omitted keeps the stored one. Allowed: confirmed after requested/rejected; borrowed after confirmed/pickup_overdue; rejected after requested/confirmed/pickup_overdue; completed after borrowed/return_overdue; requested from any. Others answer 400. New rental cases always start as requested, so create has no status.
+- Task updates: an empty attachment list clears the files, an omitted one keeps them. A task reference sent without a status is read as open, so pass the stored one back.
+- `/persons` ignores `sort_by`/`order`; the SDK sends `sort[field]=ASC|DESC`. The response has `sort`, not `sort_by`/`order`.
+- `/users` ignores filters, `/user-list` honours them, so iterating all users uses `/user-list`.
+- `python3 contract/check.py` must pass. `contract/check.py` and `contract/api.json` are the same file in all four SDKs.

@@ -72,6 +72,8 @@ class PersonListResponse:
     sort_by: str
     order: str
     total: int
+    sort: dict[str, str] = field(default_factory=dict)
+    """The applied sort. ``sort_by`` and ``order`` are empty: the server does not send them."""
 
     @classmethod
     def from_dict(cls, data: Any) -> PersonListResponse:
@@ -83,4 +85,5 @@ class PersonListResponse:
             sort_by=d.string(m.get("sort_by")),
             order=d.string(m.get("order")),
             total=d.integer(m.get("total")),
+            sort=d.sort_map(m.get("sort")),
         )

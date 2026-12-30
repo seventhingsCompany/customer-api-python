@@ -53,9 +53,14 @@ class TaskReference:
 class TaskReferenceInput:
     uuid: str
     type: TaskReferenceType = TaskReferenceType.ASSET
+    status: TaskReferenceStatus | str | None = None
+    """Pass the stored status back on updates: the server reads an omitted one as ``open``."""
 
     def to_dict(self) -> dict[str, Any]:
-        return {"type": str(self.type), "uuid": self.uuid}
+        body = {"type": str(self.type), "uuid": self.uuid}
+        if self.status is not None:
+            body["status"] = str(self.status)
+        return body
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +80,8 @@ class Task:
     updated_at: str
     tags: list[str] = field(default_factory=list)
     """Free-form labels; never None after decoding."""
+    slug: str = ""
+    """Human-readable task number, e.g. ``TASK-132`` (read-only)."""
 
     @classmethod
     def from_dict(cls, data: Any) -> Task:
@@ -96,6 +103,7 @@ class Task:
             created_at=d.string(m.get("created_at")),
             updated_at=d.string(m.get("updated_at")),
             tags=d.str_list(m.get("tags")),
+            slug=d.string(m.get("slug")),
         )
 
 
@@ -150,21 +158,16 @@ class UpdateTask(CreateTask):
     """Request body for replacing a task (same shape as CreateTask).
 
     ``tags=None`` is omitted (the API keeps the stored tags); ``tags=[]`` is sent and
-    clears them (as in Go).
+    clears them (as in Go). The same goes for ``attachments``.
     """
 
     def to_dict(self) -> dict[str, Any]:
         body = CreateTask.to_dict(self)
+        if self.attachments is not None:
+            body["attachments"] = list(self.attachments)
         if self.tags is not None:
             body["tags"] = list(self.tags)
         return body
-
-
-def _sort_map(value: Any) -> dict[str, str]:
-    """Decode a sort map; PHP encodes an empty map as ``[]``."""
-    if isinstance(value, dict):
-        return {str(k): str(v) for k, v in value.items()}
-    return {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,5 +188,5 @@ class TaskListResponse:
             page=d.integer(m.get("page")),
             per_page=d.integer(m.get("per_page")),
             total=d.integer(m.get("total")),
-            sort=_sort_map(m.get("sort")),
+            sort=d.sort_map(m.get("sort")),
         )

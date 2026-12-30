@@ -411,7 +411,7 @@ class UsersService(_Service):
         """Iterate every user across all pages (``opts.page`` is ignored)."""
 
         def fetch(page: int) -> builtins.list[User]:
-            return (self.list(options_for_page(opts, UserListOptions, page))).items
+            return (self.list_paged(options_for_page(opts, UserListOptions, page))).items
 
         for user in _walk(fetch, _per_page(opts)):
             yield user

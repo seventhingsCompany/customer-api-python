@@ -286,6 +286,11 @@ client.rentals.update(
 )
 ```
 
+`UpdateRentalCase(status=...)` moves the case to another status; leave it
+unset to keep the stored one. The server allows only certain transitions
+(confirmed after requested, borrowed after confirmed, completed after borrowed,
+rejected after requested or confirmed) and answers others with 400.
+
 `client.rentals.create_with_result(...)` does the same as `create` but also returns `skipped_object_uuids`, the referenced objects the API could not reserve (never None, empty when the response has no body):
 
 ```python
@@ -491,6 +496,20 @@ uv run python scripts/unasync.py    # regenerate the sync client after editing _
 ```
 
 The synchronous client (`src/seventhings/_sync/client.py`) is **generated** from `src/seventhings/_async/client.py`, so edit the async file and regenerate. CI runs `scripts/unasync.py --check`. Request building and response decoding live in `src/seventhings/_operations.py`, which does no I/O and is shared by both clients.
+
+### API contract check
+
+`contract/check.py` compares the SDK with the API description stored in
+`contract/api.json`; `contract/map.json` says where each schema lives and which
+deviations are intended. It needs only Python 3.
+
+```sh
+python3 contract/check.py            # SDK against the stored description
+python3 contract/check.py --live     # stored description against the published API
+python3 contract/check.py --update   # take over the published description
+```
+
+CI runs the first check on every pull request and the second one weekly.
 
 ### Integration tests
 
